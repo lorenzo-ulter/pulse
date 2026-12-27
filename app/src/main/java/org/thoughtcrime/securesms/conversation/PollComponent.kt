@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ComposeView
@@ -52,6 +53,7 @@ import org.signal.core.ui.compose.Previews
 import org.signal.core.ui.compose.theme.SignalTheme
 import org.thoughtcrime.securesms.R
 import org.thoughtcrime.securesms.components.compose.RoundCheckbox
+import org.thoughtcrime.securesms.customtheme.CustomThemes
 import org.thoughtcrime.securesms.keyvalue.SignalStore
 import org.thoughtcrime.securesms.polls.PollOption
 import org.thoughtcrime.securesms.polls.PollRecord
@@ -322,9 +324,9 @@ private sealed interface PollColorsType {
     @Composable
     override fun getColors(chatColor: Int): PollColors {
       return PollColors(
-        text = MaterialTheme.colorScheme.onSurface,
-        caption = MaterialTheme.colorScheme.onSurfaceVariant,
-        progress = MaterialTheme.colorScheme.primary,
+        text = colorResource(R.color.glass_bubble_ink),
+        caption = colorResource(R.color.glass_bubble_dim),
+        progress = Color(CustomThemes.readableOnReceivedBubble(MaterialTheme.colorScheme.primary.toArgb())),
         progressBackground = if (DynamicTheme.isDarkTheme(LocalContext.current)) SignalTheme.colors.colorTransparent2 else SignalTheme.colors.colorTransparentInverse3,
         checkbox = MaterialTheme.colorScheme.outline,
         checkboxBackground = MaterialTheme.colorScheme.primary,

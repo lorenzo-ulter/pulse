@@ -37,8 +37,9 @@ import org.thoughtcrime.securesms.R
  * Fork only: the view version of [GlassBackdrop]. Holds the content that scrolls behind the frosted pieces of a screen
  * made of views, and lets those pieces, set up with [frost], show it blurred.
  *
- * The window is see-through, so a piece erases the sharp content under it before drawing the blurred copy. The parent
- * therefore has to draw into a layer of its own, with this as its first child, which [onAttachedToWindow] sets up.
+ * A piece erases the sharp content under it before drawing the blurred copy, down to the chat's background or wallpaper.
+ * The parent therefore has to draw into a layer of its own, with this as its first child, which [onAttachedToWindow]
+ * sets up.
  */
 class GlassBackdropLayout @JvmOverloads constructor(
   context: Context,

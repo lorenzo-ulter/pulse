@@ -2,6 +2,7 @@ package org.signal.core.ui.compose.theme
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -9,6 +10,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontStyle
@@ -204,20 +206,20 @@ private val darkColorScheme = darkColorScheme(
   outline = Color(0xFF5E5E5E)
 )
 
-private val lightSnackbarColors = SnackbarColors(
-  color = darkColorScheme.surface,
-  contentColor = darkColorScheme.onSurface,
-  actionColor = darkColorScheme.primary,
-  actionContentColor = darkColorScheme.primary,
-  dismissActionContentColor = darkColorScheme.onSurface
+private fun lightSnackbarColors(dark: ColorScheme) = SnackbarColors(
+  color = dark.surface,
+  contentColor = dark.onSurface,
+  actionColor = dark.primary,
+  actionContentColor = dark.primary,
+  dismissActionContentColor = dark.onSurface
 )
 
-private val darkSnackbarColors = SnackbarColors(
-  color = darkColorScheme.surfaceVariant,
-  contentColor = darkColorScheme.onSurfaceVariant,
-  actionColor = darkColorScheme.primary,
-  actionContentColor = darkColorScheme.primary,
-  dismissActionContentColor = darkColorScheme.onSurfaceVariant
+private fun darkSnackbarColors(dark: ColorScheme) = SnackbarColors(
+  color = dark.surfaceVariant,
+  contentColor = dark.onSurfaceVariant,
+  actionColor = dark.primary,
+  actionContentColor = dark.primary,
+  dismissActionContentColor = dark.onSurfaceVariant
 )
 
 @Composable
@@ -226,13 +228,19 @@ fun SignalTheme(
   incognitoKeyboardEnabled: Boolean = CoreUiDependencies.isIncognitoKeyboardEnabled,
   content: @Composable () -> Unit
 ) {
-  val extendedColors = if (isDarkMode) darkExtendedColors else lightExtendedColors
-  val snackbarColors = if (isDarkMode) darkSnackbarColors else lightSnackbarColors
+  val overrides = if (isDarkMode) ColorOverrides.dark else ColorOverrides.light
+  val darkOverrides = ColorOverrides.dark
+  val colorScheme = remember(isDarkMode, overrides) { (if (isDarkMode) darkColorScheme else lightColorScheme).with(overrides) }
+  val extendedColors = remember(isDarkMode, overrides) { (if (isDarkMode) darkExtendedColors else lightExtendedColors).with(overrides) }
+  val snackbarColors = remember(isDarkMode, darkOverrides) {
+    val dark = darkColorScheme.with(darkOverrides)
+    if (isDarkMode) darkSnackbarColors(dark) else lightSnackbarColors(dark)
+  }
 
   ProvideIncognitoKeyboard(enabled = incognitoKeyboardEnabled) {
     CompositionLocalProvider(LocalExtendedColors provides extendedColors, LocalSnackbarColors provides snackbarColors) {
       MaterialTheme(
-        colorScheme = if (isDarkMode) darkColorScheme else lightColorScheme,
+        colorScheme = colorScheme,
         typography = typography,
         content = content
       )

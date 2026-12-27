@@ -6,6 +6,7 @@
 package org.thoughtcrime.securesms.components.settings.app.appearance
 
 import android.app.Activity
+import android.content.Intent
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +22,7 @@ import org.signal.appsettings.routes.AppSettingsNavigationEvent
 import org.signal.core.ui.compose.CollectActions
 import org.signal.core.util.PlayServicesUtil
 import org.signal.core.util.PlayStoreUtil
+import org.thoughtcrime.securesms.customtheme.ThemeEditorActivity
 import org.thoughtcrime.securesms.util.CommunicationActions
 import org.thoughtcrime.securesms.util.SplashScreenUtil
 
@@ -45,6 +47,7 @@ fun AppearanceSettingsEntry(
   CollectActions(viewModel.actions) { action ->
     when (action) {
       is AppearanceSettingsAction.ApplySplashScreenTheme -> SplashScreenUtil.setSplashScreenThemeIfNecessary(activity, action.theme.toSettingsTheme())
+      AppearanceSettingsAction.OpenThemeEditor -> context.startActivity(Intent(context, ThemeEditorActivity::class.java))
       is AppearanceSettingsAction.OpenBrowserLink -> CommunicationActions.openBrowserLink(context, action.url)
       AppearanceSettingsAction.OpenPlayStoreSettings -> PlayStoreUtil.openPlayStoreSettings(context)
       AppearanceSettingsAction.OpenPlayServicesSettings -> PlayServicesUtil.openPlayServicesSettings(context)

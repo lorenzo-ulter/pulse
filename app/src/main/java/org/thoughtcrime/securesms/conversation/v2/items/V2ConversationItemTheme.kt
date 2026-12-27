@@ -40,12 +40,12 @@ class V2ConversationItemTheme(
       return ContextCompat.getColor(context, CoreUiR.color.signal_colorOnCustom)
     }
 
-    if (conversationMessage.messageRecord.isOutgoing && conversationMessage.messageRecord.hasNoBubble(context) && !conversationContext.hasWallpaper()) {
-      return conversationContext.getColorizer().getIncomingFooterTextColor(context, conversationContext.hasWallpaper())
-    }
-
     if (!conversationMessage.messageRecord.isOutgoing && conversationMessage.threadRecipient.isReleaseNotes) {
       return ContextCompat.getColor(context, R.color.release_notes_bubble_text)
+    }
+
+    if (conversationMessage.messageRecord.hasNoBubble(context) && !conversationContext.hasWallpaper()) {
+      return ContextCompat.getColor(context, CoreUiR.color.signal_colorOnSurfaceVariant)
     }
 
     return getColor(
@@ -90,7 +90,7 @@ class V2ConversationItemTheme(
       ContextCompat.getColor(context, R.color.release_notes_bubble)
     } else {
       if (conversationContext.hasWallpaper()) {
-        ContextCompat.getColor(context, R.color.conversation_item_recv_bubble_color_wallpaper)
+        ContextCompat.getColor(context, R.color.glass_bubble_wallpaper)
       } else {
         ContextCompat.getColor(context, R.color.conversation_item_recv_bubble_color_normal)
       }

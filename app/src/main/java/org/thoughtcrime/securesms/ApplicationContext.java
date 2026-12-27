@@ -70,6 +70,7 @@ import org.thoughtcrime.securesms.components.settings.app.subscription.InAppPaym
 import org.thoughtcrime.securesms.contacts.index.ContactIndexRepository;
 import org.thoughtcrime.securesms.conversation.drafts.DraftBlobs;
 import org.thoughtcrime.securesms.crypto.AppAttachmentSecretStore;
+import org.thoughtcrime.securesms.customtheme.CustomThemes;
 import org.thoughtcrime.securesms.database.LogDatabase;
 import org.thoughtcrime.securesms.database.SignalDatabase;
 import org.thoughtcrime.securesms.dependencies.AppDependencies;
@@ -217,6 +218,7 @@ public class ApplicationContext extends Application implements AppForegroundObse
               })
               .addBlocking("message-retriever", this::initializeMessageRetrieval)
               .addBlocking("dynamic-theme", () -> DynamicTheme.setDefaultDayNightMode(this))
+              .addBlocking("custom-theme", () -> CustomThemes.INSTANCE.initialize(this))
               .addBlocking("proxy-init", () -> {
                 if (SignalStore.proxy().isProxyEnabled()) {
                   Log.w(TAG, "Proxy detected. Enabling Conscrypt.setUseEngineSocketByDefault()");

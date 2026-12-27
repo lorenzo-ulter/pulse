@@ -598,6 +598,13 @@
             android:windowSoftInputMode="stateAlwaysHidden" />
 
         <activity
+            android:name=".customtheme.ThemeEditorActivity"
+            android:configChanges="touchscreen|keyboard|keyboardHidden|orientation|screenLayout|screenSize"
+            android:exported="false"
+            android:theme="@style/Theme.Signal.DayNight.NoActionBar"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
+
+        <activity
             android:name=".wallpaper.ChatWallpaperPreviewActivity"
             android:configChanges="touchscreen|keyboard|keyboardHidden|orientation|screenLayout|screenSize"
             android:exported="false"
@@ -836,7 +843,7 @@
             android:enableOnBackInvokedCallback="true"
             android:exported="false"
             android:resizeableActivity="true"
-            android:theme="@style/Theme.Signal.WallpaperGlass"
+            android:theme="@style/Theme.Signal.DayNight.NoActionBar"
             android:windowSoftInputMode="stateUnchanged" />
 
         <activity

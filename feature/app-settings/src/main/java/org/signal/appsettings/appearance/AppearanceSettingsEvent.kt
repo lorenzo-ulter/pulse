@@ -40,6 +40,9 @@ sealed interface AppearanceSettingsEvent {
   /** The user tapped the chat color and wallpaper row. */
   data object ChatColorAndWallpaperClicked : AppearanceSettingsEvent
 
+  /** Fork: the user tapped the theme editor row. */
+  data object ThemeEditorClicked : AppearanceSettingsEvent
+
   /** The user tapped the app icon row. */
   data object AppIconClicked : AppearanceSettingsEvent
 

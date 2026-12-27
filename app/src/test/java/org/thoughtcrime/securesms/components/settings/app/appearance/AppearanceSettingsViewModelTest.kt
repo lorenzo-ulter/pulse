@@ -68,6 +68,7 @@ class AppearanceSettingsViewModelTest {
     every { AppearanceSettingsRepository.isCompactNavigationBar() } returns false
     every { AppearanceSettingsRepository.isSystemThemeAvailable() } returns true
     every { AppearanceSettingsRepository.isAppIconSupported() } returns true
+    every { AppearanceSettingsRepository.isThemeEditorSupported() } returns true
     every { AppearanceSettingsRepository.getLanguageAvailability(any()) } returns LanguageAvailability.Installed
     every { AppearanceSettingsRepository.installLanguage(any()) } returns flowOf(LanguageInstallStatus.Installed)
     every { AppearanceSettingsRepository.applyLanguage(any()) } just Runs
@@ -90,6 +91,7 @@ class AppearanceSettingsViewModelTest {
     every { AppearanceSettingsRepository.isCompactNavigationBar() } returns true
     every { AppearanceSettingsRepository.isSystemThemeAvailable() } returns false
     every { AppearanceSettingsRepository.isAppIconSupported() } returns false
+    every { AppearanceSettingsRepository.isThemeEditorSupported() } returns false
 
     val viewModel = createViewModel()
 
@@ -100,7 +102,8 @@ class AppearanceSettingsViewModelTest {
         messageFontSize = 22,
         isCompactNavigationBar = true,
         isSystemThemeAvailable = false,
-        isAppIconSupported = false
+        isAppIconSupported = false,
+        isThemeEditorSupported = false
       )
     )
   }
@@ -449,6 +452,16 @@ class AppearanceSettingsViewModelTest {
     viewModel.onEvent(AppearanceSettingsEvent.ChatColorAndWallpaperClicked)
 
     assertThat(navigationEvents).containsExactly(AppSettingsNavigationEvent.NavigateToScreen(AppSettingsRoute.AppearanceRoute.Wallpaper))
+  }
+
+  @Test
+  fun `ThemeEditorClicked opens the theme editor`() = runTest(testDispatcher) {
+    val viewModel = createViewModel()
+    val actions = collectActions(viewModel.actions)
+
+    viewModel.onEvent(AppearanceSettingsEvent.ThemeEditorClicked)
+
+    assertThat(actions).isEqualTo(listOf(AppearanceSettingsAction.OpenThemeEditor))
   }
 
   @Test

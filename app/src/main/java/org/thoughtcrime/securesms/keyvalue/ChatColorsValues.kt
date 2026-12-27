@@ -3,6 +3,7 @@ package org.thoughtcrime.securesms.keyvalue
 import org.signal.storage.keyvalue.KeyValueStore
 import org.signal.storage.keyvalue.SignalStoreValues
 import org.thoughtcrime.securesms.conversation.colors.ChatColors
+import org.thoughtcrime.securesms.customtheme.CustomThemes
 import org.thoughtcrime.securesms.database.model.databaseprotos.ChatColor
 import java.io.IOException
 
@@ -37,7 +38,16 @@ class ChatColorsValues internal constructor(store: KeyValueStore) : SignalStoreV
     @JvmName("hasChatColors")
     get() = chatColors != null
 
+  /** Fork: the bubble color from the theme editor goes first. Picking another one here replaces it. */
   var chatColors: ChatColors?
+    get() = CustomThemes.current.sentBubble?.let { ChatColors.forColor(ChatColors.Id.BuiltIn, it) } ?: signalChatColors
+    set(value) {
+      CustomThemes.clearSentBubble()
+      signalChatColors = value
+    }
+
+  /** Fork: Signal's own setting, which is the one that its backups and its list of custom colors know about. */
+  var signalChatColors: ChatColors?
     get() = getBlob(KEY_CHAT_COLORS, null)?.let { bytes ->
       try {
         ChatColors.forChatColor(chatColorsId, ChatColor.ADAPTER.decode(bytes))

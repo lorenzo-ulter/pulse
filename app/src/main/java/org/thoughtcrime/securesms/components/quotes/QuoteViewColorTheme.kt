@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.ColorRes
 import androidx.core.content.ContextCompat
 import org.thoughtcrime.securesms.R
+import org.thoughtcrime.securesms.customtheme.CustomThemes
 
 enum class QuoteViewColorTheme(
   @param:ColorRes private val backgroundColorRes: Int,
@@ -35,6 +36,14 @@ enum class QuoteViewColorTheme(
     R.color.quote_view_bar_outgoing_normal,
     R.color.quote_view_foreground_outgoing_normal,
     R.color.quote_view_label_background_outgoing_normal
+  ),
+
+  /** Fork: for the quote in the message box, once the incoming ones follow a bubble color from the theme editor. */
+  PREVIEW(
+    R.color.glass_selected,
+    R.color.glass_ink,
+    R.color.glass_ink,
+    R.color.glass_selected
   );
 
   fun getBackgroundColor(context: Context) = ContextCompat.getColor(context, backgroundColorRes)
@@ -46,6 +55,7 @@ enum class QuoteViewColorTheme(
     @JvmStatic
     fun resolveTheme(isOutgoing: Boolean, isPreview: Boolean, hasWallpaper: Boolean): QuoteViewColorTheme {
       return when {
+        isPreview && CustomThemes.current.receivedBubble != null -> PREVIEW
         isPreview && hasWallpaper -> INCOMING_WALLPAPER
         isPreview && !hasWallpaper -> INCOMING_NORMAL
         isOutgoing && hasWallpaper -> OUTGOING_WALLPAPER

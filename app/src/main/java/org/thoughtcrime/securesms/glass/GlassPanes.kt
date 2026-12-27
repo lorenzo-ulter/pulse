@@ -54,8 +54,8 @@ fun rememberGlassBackdrop(): GlassBackdrop {
 }
 
 /**
- * Goes on the container that holds both the content and the glass pieces over it. The window is see-through, so a piece
- * has to erase the sharp content under it before drawing the blurred copy, and this keeps that erasing inside.
+ * Goes on the container that holds both the content and the glass pieces over it. A piece has to erase the sharp content
+ * under it before drawing the blurred copy, down to the background, and this keeps that erasing inside.
  */
 fun Modifier.glassScene(): Modifier = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
 
@@ -78,7 +78,7 @@ fun Modifier.glassBackdrop(backdrop: GlassBackdrop): Modifier {
 
 /**
  * A frosted piece of glass. With a [backdrop] it blurs the content behind it, and must be drawn after that content, in
- * the same [glassScene]. Without one it is just the tint, for pieces that have only the wallpaper behind them.
+ * the same [glassScene]. Without one it is just the tint, for pieces that have only the background behind them.
  */
 @Composable
 fun Modifier.glassPane(shape: Shape, backdrop: GlassBackdrop? = null): Modifier {

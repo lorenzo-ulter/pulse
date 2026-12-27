@@ -69,8 +69,8 @@ public class ConversationTypingView extends ConstraintLayout {
     }
 
     if (hasWallpaper) {
-      bubble.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.conversation_item_recv_bubble_color_wallpaper));
-      typistCount.getBackground().setColorFilter(ContextCompat.getColor(getContext(), R.color.conversation_item_recv_bubble_color_wallpaper), PorterDuff.Mode.SRC_IN);
+      bubble.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.glass_bubble_wallpaper));
+      typistCount.getBackground().setColorFilter(ContextCompat.getColor(getContext(), R.color.glass_bubble_wallpaper), PorterDuff.Mode.SRC_IN);
       indicator.setDotTint(ContextCompat.getColor(getContext(), R.color.conversation_typing_indicator_foreground_tint_wallpaper));
     } else {
       bubble.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.conversation_item_recv_bubble_color_normal));

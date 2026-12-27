@@ -18,6 +18,7 @@ data class AppearanceSettingsState(
   val isCompactNavigationBar: Boolean = false,
   val isSystemThemeAvailable: Boolean = true,
   val isAppIconSupported: Boolean = true,
+  val isThemeEditorSupported: Boolean = true,
   val dialog: Dialog = Dialog.None
 ) {
 

@@ -2265,8 +2265,6 @@ class ConversationFragment :
     presentChatColors(recipient.chatColors)
     invalidateOptionsMenu()
     updateMessageRequestAcceptedState(!viewModel.hasMessageRequestState)
-
-    recyclerViewColorizer.setChatColors(recipient.chatColors)
   }
 
   @MainThread
@@ -2466,6 +2464,7 @@ class ConversationFragment :
   }
 
   private fun presentChatColors(chatColors: ChatColors) {
+    colorizer.outgoingBubble = chatColors
     recyclerViewColorizer.setChatColors(chatColors)
     stickerConfirmation.sendColor = ComposeColor(chatColors.asSingleColor())
   }
@@ -2792,7 +2791,10 @@ class ConversationFragment :
     adapter.setPagingController(viewModel.pagingController)
 
     recyclerViewColorizer = RecyclerViewColorizer(binding.conversationItemRecycler)
-    viewModel.recipientSnapshot?.chatColors?.let { recyclerViewColorizer.setChatColors(it) }
+    viewModel.recipientSnapshot?.chatColors?.let {
+      colorizer.outgoingBubble = it
+      recyclerViewColorizer.setChatColors(it)
+    }
 
     binding.conversationItemRecycler.adapter = ConcatAdapter(typingIndicatorAdapter, adapter)
     multiselectItemDecoration = MultiselectItemDecoration(

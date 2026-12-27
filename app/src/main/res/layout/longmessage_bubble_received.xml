@@ -19,8 +19,8 @@
         android:layout_marginTop="@dimen/message_bubble_top_padding"
         android:layout_marginEnd="@dimen/message_bubble_horizontal_padding"
         android:layout_marginBottom="@dimen/message_bubble_collapsed_footer_padding"
-        android:textColor="@color/signal_text_primary"
-        android:textColorLink="@color/signal_text_primary"
+        android:textColor="@color/glass_bubble_ink"
+        android:textColorLink="@color/glass_bubble_ink"
         app:emoji_renderSpoilers="true"
         app:scaleEmojis="true"
         tools:text="With great power comes great responsibility." />

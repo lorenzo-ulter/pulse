@@ -101,6 +101,8 @@ class AppearanceSettingsViewModel(
 
       AppearanceSettingsEvent.ChatColorAndWallpaperClicked -> parentEventEmitter.navigateTo(AppSettingsRoute.AppearanceRoute.Wallpaper)
 
+      AppearanceSettingsEvent.ThemeEditorClicked -> _actions.send(AppearanceSettingsAction.OpenThemeEditor)
+
       AppearanceSettingsEvent.AppIconClicked -> parentEventEmitter.navigateTo(AppSettingsRoute.AppearanceRoute.AppIconSelection)
 
       is AppearanceSettingsEvent.MessageFontSizeSelected -> {
@@ -168,7 +170,8 @@ class AppearanceSettingsViewModel(
       messageFontSize = AppearanceSettingsRepository.getMessageFontSize(),
       isCompactNavigationBar = AppearanceSettingsRepository.isCompactNavigationBar(),
       isSystemThemeAvailable = AppearanceSettingsRepository.isSystemThemeAvailable(),
-      isAppIconSupported = AppearanceSettingsRepository.isAppIconSupported()
+      isAppIconSupported = AppearanceSettingsRepository.isAppIconSupported(),
+      isThemeEditorSupported = AppearanceSettingsRepository.isThemeEditorSupported()
     )
   }
 }

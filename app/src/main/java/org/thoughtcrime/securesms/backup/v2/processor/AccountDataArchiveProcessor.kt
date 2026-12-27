@@ -67,7 +67,7 @@ object AccountDataArchiveProcessor {
     val donationCurrency = signalStore.inAppPaymentValues.getRecurringDonationCurrency()
     val donationSubscriber = db.inAppPaymentSubscriberTable.getByCurrencyCode(donationCurrency.currencyCode)
 
-    val chatColors = SignalStore.chatColors.chatColors
+    val chatColors = SignalStore.chatColors.signalChatColors
     val chatWallpaper = SignalStore.wallpaper.currentRawWallpaper
 
     val backupSubscriberRecord = db.inAppPaymentSubscriberTable.getBackupsSubscriber()
@@ -346,7 +346,7 @@ object AccountDataArchiveProcessor {
     val defaultChatStyle = settings.defaultChatStyle
     if (defaultChatStyle != null) {
       val chatColors = defaultChatStyle.toLocal(importState)
-      SignalStore.chatColors.chatColors = chatColors
+      SignalStore.chatColors.signalChatColors = chatColors
 
       val wallpaperAttachmentId: AttachmentId? = defaultChatStyle.wallpaperPhoto?.let { filePointer ->
         filePointer.toLocalAttachment()?.let {
@@ -356,7 +356,7 @@ object AccountDataArchiveProcessor {
 
       SignalStore.wallpaper.wallpaper = defaultChatStyle.parseChatWallpaper(wallpaperAttachmentId)
     } else {
-      SignalStore.chatColors.chatColors = null
+      SignalStore.chatColors.signalChatColors = null
       SignalStore.wallpaper.wallpaper = null
     }
 

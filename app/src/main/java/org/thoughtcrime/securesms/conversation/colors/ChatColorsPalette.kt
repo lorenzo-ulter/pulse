@@ -171,7 +171,9 @@ object ChatColorsPalette {
 
     @JvmStatic
     val default: ChatColors
-      get() = if (isDarkMode()) GLASS_ON_DARK else GLASS_ON_LIGHT
+      get() = defaultFor(isDarkMode())
+
+    fun defaultFor(dark: Boolean): ChatColors = if (dark) GLASS_ON_DARK else GLASS_ON_LIGHT
 
     private fun isDarkMode(): Boolean {
       return when (AppCompatDelegate.getDefaultNightMode()) {

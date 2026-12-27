@@ -52,6 +52,7 @@ object AppearanceSettingsTestTags {
   const val SCROLLER = "scroller"
   const val ROW_LANGUAGE = "row-language"
   const val ROW_THEME = "row-theme"
+  const val ROW_THEME_EDITOR = "row-theme-editor"
   const val ROW_CHAT_COLOR_AND_WALLPAPER = "row-chat-color-and-wallpaper"
   const val ROW_APP_ICON = "row-app-icon"
   const val ROW_MESSAGE_FONT_SIZE = "row-message-font-size"
@@ -103,6 +104,16 @@ fun AppearanceSettingsScreen(
           onSelected = { onEvent(AppearanceSettingsEvent.ThemeSelected(AppearanceSettingsState.Theme.valueOf(it))) },
           modifier = Modifier.testTag(AppearanceSettingsTestTags.ROW_THEME)
         )
+      }
+
+      if (state.isThemeEditorSupported) {
+        item {
+          Rows.TextRow(
+            text = stringResource(R.string.preferences__theme_editor),
+            onClick = { onEvent(AppearanceSettingsEvent.ThemeEditorClicked) },
+            modifier = Modifier.testTag(AppearanceSettingsTestTags.ROW_THEME_EDITOR)
+          )
+        }
       }
 
       item {

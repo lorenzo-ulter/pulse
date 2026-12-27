@@ -34,6 +34,7 @@ import org.thoughtcrime.securesms.conversation.colors.AvatarColor
 import org.thoughtcrime.securesms.conversation.colors.ChatColors
 import org.thoughtcrime.securesms.conversation.colors.ChatColors.Id.Auto
 import org.thoughtcrime.securesms.conversation.colors.ChatColorsPalette
+import org.thoughtcrime.securesms.customtheme.CustomThemes
 import org.thoughtcrime.securesms.database.RecipientTable.MissingRecipientException
 import org.thoughtcrime.securesms.database.RecipientTable.NotificationSetting
 import org.thoughtcrime.securesms.database.RecipientTable.PhoneNumberSharingState
@@ -447,7 +448,11 @@ class Recipient(
 
   /** The chat color to use when the "automatic" chat color setting is active, which derives a color from the wallpaper. */
   private val autoChatColor: ChatColors
-    get() = wallpaper?.autoChatColors ?: ChatColorsPalette.Bubbles.default.withId(Auto)
+    get() {
+      // Fork: a bubble color from the theme editor is what "automatic" stands for.
+      val themeColor = CustomThemes.current.sentBubble?.let { ChatColors.forColor(Auto, it) }
+      return themeColor ?: wallpaper?.autoChatColors ?: ChatColorsPalette.Bubbles.default.withId(Auto)
+    }
 
   /** A fully resolved copy of this recipient, if needed. */
   private val resolved: Recipient

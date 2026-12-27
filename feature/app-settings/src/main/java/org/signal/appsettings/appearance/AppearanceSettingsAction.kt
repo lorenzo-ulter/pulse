@@ -16,6 +16,9 @@ sealed interface AppearanceSettingsAction {
   /** The theme changed, so the activity's splash screen theme has to follow it. */
   data class ApplySplashScreenTheme(val theme: AppearanceSettingsState.Theme) : AppearanceSettingsAction
 
+  /** Fork: opens the theme editor, a screen of its own. */
+  data object OpenThemeEditor : AppearanceSettingsAction
+
   /** Opens [url] in the browser. */
   data class OpenBrowserLink(val url: String) : AppearanceSettingsAction
 

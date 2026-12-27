@@ -9,7 +9,6 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
@@ -48,6 +47,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.runtime.Composable
@@ -146,7 +146,6 @@ import org.thoughtcrime.securesms.conversationlist.model.UnreadPaymentsLiveData
 import org.thoughtcrime.securesms.devicetransfer.olddevice.OldDeviceExitActivity
 import org.thoughtcrime.securesms.glass.GlassDock
 import org.thoughtcrime.securesms.glass.GlassOnScrollHelper
-import org.thoughtcrime.securesms.glass.WallpaperGlass
 import org.thoughtcrime.securesms.glass.glassBackdrop
 import org.thoughtcrime.securesms.glass.glassScene
 import org.thoughtcrime.securesms.glass.rememberGlassBackdrop
@@ -310,7 +309,6 @@ class MainActivity :
     AppStartup.getInstance().onCriticalRenderEventStart()
 
     super.onCreate(savedInstanceState, ready)
-    WallpaperGlass.setUp(this)
     navigator = MainNavigator(this, mainNavigationViewModel)
 
     AppForegroundObserver.addListener(appForegroundListener)
@@ -606,7 +604,7 @@ class MainActivity :
     val listContainerColor = if (isSplitPane) {
       SignalTheme.colors.colorSurface1
     } else {
-      Color.Transparent
+      MaterialTheme.colorScheme.surface
     }
 
     Row(modifier = modifier.fillMaxSize()) {
@@ -705,7 +703,7 @@ class MainActivity :
     CompositionLocalProvider(LocalSnackbarStateConsumerRegistry provides mainNavigationViewModel.snackbarRegistry) {
       SignalTheme {
         val backgroundColor = if (!isSplitPane) {
-          Color.Transparent
+          MaterialTheme.colorScheme.surface
         } else {
           SignalTheme.colors.colorSurface1
         }
@@ -766,12 +764,6 @@ class MainActivity :
   override fun onPreCreate() {
     super.onPreCreate()
     dynamicTheme.onCreate(this)
-  }
-
-  override fun onApplyThemeResource(theme: Resources.Theme, resid: Int, first: Boolean) {
-    // Layered before super reads the background color for the launcher's app-open animation.
-    theme.applyStyle(resid, true)
-    super.onApplyThemeResource(theme, R.style.Signal_WallpaperGlassWindow, first)
   }
 
   override fun onResume() {

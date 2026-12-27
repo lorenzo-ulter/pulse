@@ -14,6 +14,7 @@ import org.signal.core.util.AppUtil
 import org.signal.locale.LanguageAvailability
 import org.signal.locale.LanguageInstallStatus
 import org.signal.storage.keyvalue.PlainTextKeyValueStore
+import org.thoughtcrime.securesms.customtheme.CustomThemes
 import org.thoughtcrime.securesms.dependencies.AppDependencies
 import org.thoughtcrime.securesms.jobs.EmojiSearchIndexDownloadJob
 import org.thoughtcrime.securesms.keyvalue.SettingsValues
@@ -63,6 +64,8 @@ object AppearanceSettingsRepository {
   fun isSystemThemeAvailable(): Boolean = DynamicTheme.systemThemeAvailable()
 
   fun isAppIconSupported(): Boolean = Build.VERSION.SDK_INT >= 26
+
+  fun isThemeEditorSupported(): Boolean = CustomThemes.isSupported
 }
 
 fun LanguageInstallStatus.Failed.toLanguageDownloadFailure(): AppearanceSettingsState.LanguageDownloadFailure {

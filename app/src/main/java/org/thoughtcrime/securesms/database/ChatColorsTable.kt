@@ -98,8 +98,8 @@ class ChatColorsTable(context: Context, databaseHelper: SignalDatabase) : Databa
       throw IllegalStateException("Failed to update ChatColor in database")
     }
 
-    if (SignalStore.chatColors.chatColors?.id == chatColors.id) {
-      SignalStore.chatColors.chatColors = chatColors
+    if (SignalStore.chatColors.signalChatColors?.id == chatColors.id) {
+      SignalStore.chatColors.signalChatColors = chatColors
     }
 
     SignalDatabase.recipients.onUpdatedChatColors(chatColors)
@@ -116,8 +116,8 @@ class ChatColorsTable(context: Context, databaseHelper: SignalDatabase) : Databa
     val db: SQLiteDatabase = databaseHelper.signalWritableDatabase
     db.delete(TABLE_NAME, ID_WHERE, SqlUtil.buildArgs(chatColors.id.longValue))
 
-    if (SignalStore.chatColors.chatColors?.id == chatColors.id) {
-      SignalStore.chatColors.chatColors = null
+    if (SignalStore.chatColors.signalChatColors?.id == chatColors.id) {
+      SignalStore.chatColors.signalChatColors = null
     }
 
     SignalDatabase.recipients.onDeletedChatColors(chatColors)

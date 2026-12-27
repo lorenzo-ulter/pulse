@@ -1,6 +1,7 @@
 package org.thoughtcrime.securesms.conversation.colors
 
 import android.content.Context
+import android.graphics.Color
 import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
 import org.signal.core.models.ServiceId
@@ -8,6 +9,7 @@ import org.signal.core.models.recipients.RecipientId
 import org.signal.core.ui.util.ThemeUtil
 import org.signal.core.util.orNull
 import org.thoughtcrime.securesms.R
+import org.thoughtcrime.securesms.customtheme.CustomThemes
 import org.thoughtcrime.securesms.recipients.Recipient
 import org.signal.core.ui.R as CoreUiR
 
@@ -17,46 +19,45 @@ import org.signal.core.ui.R as CoreUiR
  * Use [ColorizerV2] for new CFv2 code, and [ColorizerV1] for legacy CFv1 code.
  */
 interface Colorizer {
+  /** Fork: the color of the outgoing bubbles, where that is known. */
+  val outgoingBubble: ChatColors?
+    get() = null
+
+  /** Fork: the text color follows the bubble color of the theme editor. A chat with a color of its own has white text. */
+  private fun isOutgoingBubbleOfChat(): Boolean {
+    val themeColor = CustomThemes.current.sentBubble ?: return false
+    val bubble = outgoingBubble ?: return false
+    return bubble.isGradient() || bubble.asSingleColor() != themeColor
+  }
+
   @ColorInt
   fun getOutgoingBodyTextColor(context: Context): Int {
-    return ContextCompat.getColor(context, R.color.conversation_outgoing_body_color)
+    return if (isOutgoingBubbleOfChat()) Color.WHITE else ContextCompat.getColor(context, R.color.conversation_outgoing_body_color)
   }
 
   @ColorInt
   fun getOutgoingFooterTextColor(context: Context): Int {
-    return ContextCompat.getColor(context, R.color.conversation_outgoing_footer_color)
+    return if (isOutgoingBubbleOfChat()) 0xB8FFFFFF.toInt() else ContextCompat.getColor(context, R.color.conversation_outgoing_footer_color)
   }
 
   @ColorInt
   fun getOutgoingFooterIconColor(context: Context): Int {
-    return ContextCompat.getColor(context, R.color.conversation_outgoing_footer_color)
+    return getOutgoingFooterTextColor(context)
   }
 
   @ColorInt
   fun getIncomingBodyTextColor(context: Context, hasWallpaper: Boolean): Int {
-    return if (hasWallpaper) {
-      ContextCompat.getColor(context, CoreUiR.color.signal_colorNeutralInverse)
-    } else {
-      ContextCompat.getColor(context, CoreUiR.color.signal_colorOnSurface)
-    }
+    return ContextCompat.getColor(context, if (hasWallpaper) R.color.glass_bubble_ink_wallpaper else R.color.glass_bubble_ink)
   }
 
   @ColorInt
   fun getIncomingFooterTextColor(context: Context, hasWallpaper: Boolean): Int {
-    return if (hasWallpaper) {
-      ContextCompat.getColor(context, CoreUiR.color.signal_colorNeutralVariantInverse)
-    } else {
-      ContextCompat.getColor(context, CoreUiR.color.signal_colorOnSurfaceVariant)
-    }
+    return ContextCompat.getColor(context, if (hasWallpaper) R.color.glass_bubble_dim_wallpaper else R.color.glass_bubble_dim)
   }
 
   @ColorInt
   fun getIncomingFooterIconColor(context: Context, hasWallpaper: Boolean): Int {
-    return if (hasWallpaper) {
-      ContextCompat.getColor(context, CoreUiR.color.signal_colorNeutralVariantInverse)
-    } else {
-      ContextCompat.getColor(context, CoreUiR.color.signal_colorOnSurfaceVariant)
-    }
+    return getIncomingFooterTextColor(context, hasWallpaper)
   }
 
   @ColorInt
@@ -79,7 +80,7 @@ interface Colorizer {
 
   @ColorInt
   fun getIncomingGroupSenderColor(context: Context, recipient: Recipient): Int {
-    return getNameColor(context, recipient).getColor(context)
+    return CustomThemes.readableOnReceivedBubble(getNameColor(context, recipient).getColor(context))
   }
 
   fun getNameColor(context: Context, recipient: Recipient): NameColor
@@ -133,6 +134,8 @@ class ColorizerV1 : Colorizer {
  */
 class ColorizerV2 @JvmOverloads constructor(groupMemberIds: List<ServiceId> = emptyList()) : Colorizer {
   private val groupMembers: LinkedHashSet<ServiceId> = linkedSetOf()
+
+  override var outgoingBubble: ChatColors? = null
 
   init {
     onGroupMembershipChanged(groupMemberIds)
