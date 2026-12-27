@@ -9,21 +9,26 @@
         android:id="@+id/recycler_coordinator_app_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@color/glass_clear"
         app:elevation="0dp"
         app:expanded="false"
+        app:liftOnScroll="false"
+        app:liftOnScrollColor="@color/glass_clear"
         app:layout_behavior="org.thoughtcrime.securesms.conversationlist.ConversationFilterBehavior">
 
         <com.google.android.material.appbar.CollapsingToolbarLayout
             android:id="@+id/collapsing_toolbar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            app:contentScrim="@color/glass_clear"
+            app:statusBarScrim="@color/glass_clear"
             app:layout_scrollFlags="scroll|enterAlwaysCollapsed|exitUntilCollapsed">
 
             <org.thoughtcrime.securesms.conversationlist.chatfilter.ConversationListFilterPullView
                 android:id="@+id/pull_view"
                 android:layout_width="match_parent"
                 android:layout_height="130dp"
-                android:background="@color/signal_colorBackground"
+                android:background="@color/glass_clear"
                 app:layout_scrollInterpolator="@android:anim/linear_interpolator" />
 
         </com.google.android.material.appbar.CollapsingToolbarLayout>
@@ -34,9 +39,9 @@
         android:id="@+id/recycler"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/signal_colorBackground"
+        android:background="@color/glass_clear"
         android:clipToPadding="false"
-        android:paddingBottom="80dp"
+        android:paddingBottom="160dp"
         android:scrollbars="vertical"
         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
         app:layout_behavior="@string/appbar_scrolling_view_behavior"

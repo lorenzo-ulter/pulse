@@ -76,6 +76,7 @@ import org.thoughtcrime.securesms.database.model.LiveUpdateMessage;
 import org.thoughtcrime.securesms.database.model.MessageRecord;
 import org.thoughtcrime.securesms.database.model.ThreadWithRecipient;
 import org.thoughtcrime.securesms.database.model.UpdateDescription;
+import org.thoughtcrime.securesms.glass.GlassStyle;
 import org.thoughtcrime.securesms.glide.targets.GlideLiveDataTarget;
 import org.thoughtcrime.securesms.recipients.LiveRecipient;
 import org.thoughtcrime.securesms.recipients.Recipient;
@@ -292,6 +293,7 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
     setSelectedConversations(selectedConversations);
     setBadgeFromRecipient(recipient.get());
     setUnreadIndicator(thread);
+    GlassStyle.styleChatRow(fromView, subjectView, dateView, thread.isRead());
     this.contactPhotoImage.setAvatar(requestManager, recipient.get(), !batchMode);
   }
 
@@ -331,6 +333,7 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
     };
 
     updateDateView.run();
+    GlassStyle.styleChatRow(fromView, subjectView, dateView, true);
     archivedView.setVisibility(GONE);
     unreadIndicator.setVisibility(GONE);
     unreadMentions.setVisibility(GONE);
@@ -371,6 +374,7 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
       }
     };
     updateDateView.run();
+    GlassStyle.styleChatRow(fromView, subjectView, dateView, true);
     archivedView.setVisibility(GONE);
     unreadIndicator.setVisibility(GONE);
     unreadMentions.setVisibility(GONE);

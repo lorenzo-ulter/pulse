@@ -297,8 +297,8 @@ class ConversationItemDecorations(hasWallpaper: Boolean = false, private val sch
         date.setBackgroundResource(R.drawable.wallpaper_bubble_background_18)
         date.setTextColor(ContextCompat.getColor(itemView.context, CoreUiR.color.signal_colorNeutralInverse))
       } else {
-        date.background = null
-        date.setTextColor(ContextCompat.getColor(itemView.context, CoreUiR.color.signal_colorOnSurfaceVariant))
+        date.setBackgroundResource(R.drawable.glass_day_pill)
+        date.setTextColor(ContextCompat.getColor(itemView.context, R.color.glass_dim))
       }
     }
   }

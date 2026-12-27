@@ -29,7 +29,7 @@
       android:paddingTop="5dp"
       android:paddingBottom="5dp"
       android:textSize="12dp"
-      android:fontFamily="sans-serif-medium"
+      android:fontFamily="@font/glass_sans_medium"
       android:textColor="@color/reactions_pill_text_color"
       tools:text="23"
       tools:ignore="SpUsage" />

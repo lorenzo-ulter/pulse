@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -77,12 +78,14 @@ import org.signal.core.ui.compose.TextFields
 import org.signal.core.ui.compose.Tooltips
 import org.signal.core.ui.compose.circularReveal
 import org.signal.core.ui.compose.statusBarsCompat
+import org.signal.core.ui.rememberIsSplitPane
 import org.thoughtcrime.securesms.R
 import org.thoughtcrime.securesms.avatar.AvatarImage
 import org.thoughtcrime.securesms.calls.log.CallLogFilter
 import org.thoughtcrime.securesms.components.compose.ActionModeTopBar
 import org.thoughtcrime.securesms.components.settings.app.subscription.BadgeImageSmall
 import org.thoughtcrime.securesms.conversationlist.model.ConversationFilter
+import org.thoughtcrime.securesms.glass.GlassToolbar
 import org.thoughtcrime.securesms.keyvalue.SignalStore
 import org.thoughtcrime.securesms.recipients.Recipient
 import org.thoughtcrime.securesms.recipients.rememberRecipientField
@@ -201,9 +204,16 @@ fun MainToolbar(
   state: MainToolbarState,
   callback: MainToolbarCallback
 ) {
+  val isSplitPane = LocalResources.current.rememberIsSplitPane()
+
   Crossfade(
     targetState = state.mode.crossFadeKey
   ) { targetState ->
+    if (targetState == MainToolbarMode.CrossFadeKey.FULL && !isSplitPane) {
+      GlassToolbar(state, callback)
+      return@Crossfade
+    }
+
     when (targetState) {
       MainToolbarMode.CrossFadeKey.FULL -> Box {
         var revealOffset by remember { mutableStateOf(Offset.Zero) }
@@ -337,7 +347,7 @@ private fun SearchToolbar(
         Text(text = stringResource(state.searchHint))
       },
       modifier = modifier
-        .background(color = state.barColor ?: MaterialTheme.colorScheme.surface)
+        .background(color = state.barColor ?: Color.Transparent)
         .height(dimensionResource(R.dimen.signal_m3_toolbar_height))
         .padding(horizontal = 16.dp, vertical = 10.dp)
         .fillMaxWidth()
@@ -362,7 +372,7 @@ private fun ArchiveToolbar(
 ) {
   TopAppBar(
     colors = TopAppBarDefaults.topAppBarColors(
-      containerColor = state.barColor ?: MaterialTheme.colorScheme.surface
+      containerColor = state.barColor ?: Color.Transparent
     ),
     navigationIcon = {
       IconButtons.IconButton(onClick = {
@@ -390,7 +400,7 @@ private fun PrimaryToolbar(
 ) {
   TopAppBar(
     colors = TopAppBarDefaults.topAppBarColors(
-      containerColor = state.barColor ?: MaterialTheme.colorScheme.surface
+      containerColor = state.barColor ?: Color.Transparent
     ),
     navigationIcon = {
       val contentDescription = stringResource(R.string.conversation_list_settings_shortcut)
@@ -520,7 +530,7 @@ private fun TooltipOverflowButton(
 }
 
 @Composable
-private fun NotificationProfileAction(
+internal fun NotificationProfileAction(
   state: MainToolbarState,
   callback: MainToolbarCallback
 ) {
@@ -538,7 +548,7 @@ private fun NotificationProfileAction(
 }
 
 @Composable
-private fun ProxyAction(
+internal fun ProxyAction(
   state: MainToolbarState,
   callback: MainToolbarCallback
 ) {
@@ -555,7 +565,7 @@ private fun ProxyAction(
 }
 
 @Composable
-private fun HeadsUpIndicator(state: MainToolbarState, modifier: Modifier = Modifier) {
+internal fun HeadsUpIndicator(state: MainToolbarState, modifier: Modifier = Modifier) {
   if (!state.hasUnreadPayments && !state.hasFailedBackups && !state.isOutOfRemoteStorageSpace) {
     return
   }
@@ -598,7 +608,7 @@ private fun DonateDropdownItem(callback: MainToolbarCallback, onOptionSelected: 
 }
 
 @Composable
-private fun StoryDropDownItems(callback: MainToolbarCallback, onOptionSelected: () -> Unit) {
+internal fun StoryDropDownItems(callback: MainToolbarCallback, onOptionSelected: () -> Unit) {
   DropdownMenus.Item(
     leadingIconResId = CoreUiR.drawable.symbol_lock_24,
     text = {
@@ -616,7 +626,7 @@ private fun StoryDropDownItems(callback: MainToolbarCallback, onOptionSelected: 
 }
 
 @Composable
-private fun CallDropdownItems(callFilter: CallLogFilter, callback: MainToolbarCallback, onOptionSelected: () -> Unit) {
+internal fun CallDropdownItems(callFilter: CallLogFilter, callback: MainToolbarCallback, onOptionSelected: () -> Unit) {
   DropdownMenus.Item(
     leadingIconResId = R.drawable.symbol_x_circle_24,
     text = {
@@ -688,7 +698,7 @@ private fun CallDropdownItems(callFilter: CallLogFilter, callback: MainToolbarCa
 }
 
 @Composable
-private fun ChatDropdownItems(state: MainToolbarState, callback: MainToolbarCallback, onOptionSelected: () -> Unit) {
+internal fun ChatDropdownItems(state: MainToolbarState, callback: MainToolbarCallback, onOptionSelected: () -> Unit) {
   DropdownMenus.Item(
     leadingIconResId = R.drawable.symbol_group_24,
     text = {

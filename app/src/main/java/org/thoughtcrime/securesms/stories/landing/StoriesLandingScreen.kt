@@ -13,8 +13,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,10 +24,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
@@ -38,25 +42,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewWrapper
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -70,7 +77,7 @@ import org.signal.core.ui.compose.DayNightPreviews
 import org.signal.core.ui.compose.Dialogs
 import org.signal.core.ui.compose.DropdownMenus
 import org.signal.core.ui.compose.SignalPreviewWrapper
-import org.signal.core.ui.compose.horizontalGutters
+import org.signal.core.ui.compose.theme.GlassSans
 import org.signal.emoji.Emojifier
 import org.signal.glide.decryptableuri.DecryptableUri
 import org.thoughtcrime.securesms.R
@@ -78,6 +85,7 @@ import org.thoughtcrime.securesms.avatar.AvatarImage
 import org.thoughtcrime.securesms.avatar.storyRing
 import org.thoughtcrime.securesms.components.settings.app.subscription.BadgeImageMedium
 import org.thoughtcrime.securesms.database.model.StoryViewState
+import org.thoughtcrime.securesms.glass.glassPane
 import org.thoughtcrime.securesms.stories.landing.StoriesLandingState.StoryRow
 import org.thoughtcrime.securesms.stories.landing.StoriesLandingState.Thumbnail
 import org.thoughtcrime.securesms.util.DateUtils
@@ -120,15 +128,15 @@ fun StoriesLandingScreen(
   state: StoriesLandingState,
   onEvent: (StoriesLandingEvent) -> Unit,
   modifier: Modifier = Modifier,
-  listState: LazyListState = rememberLazyListState()
+  listState: LazyGridState = rememberLazyGridState()
 ) {
-  Box(
-    modifier = modifier
-      .fillMaxSize()
-      .background(MaterialTheme.colorScheme.background)
-  ) {
-    LazyColumn(
+  Box(modifier = modifier.fillMaxSize()) {
+    LazyVerticalGrid(
+      columns = GridCells.Fixed(if (LocalDensity.current.fontScale >= LARGE_TEXT_SCALE) 1 else 2),
       state = listState,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+      contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 160.dp),
       modifier = Modifier
         .fillMaxSize()
         .testTag(StoriesLandingTestTags.SCROLLER)
@@ -145,7 +153,7 @@ fun StoriesLandingScreen(
 
       val hiddenStories = state.hiddenStories
       if (hiddenStories.isNotEmpty()) {
-        item(key = "hidden-header") {
+        item(key = "hidden-header", span = { GridItemSpan(maxLineSpan) }) {
           HiddenStoriesHeader(isExpanded = state.isHiddenContentVisible, onEvent = onEvent)
         }
 
@@ -203,13 +211,14 @@ private fun AddStoryRow(
   selfRecipientId: RecipientId,
   onEvent: (StoriesLandingEvent) -> Unit
 ) {
-  Row(
-    verticalAlignment = Alignment.CenterVertically,
+  Column(
+    verticalArrangement = Arrangement.SpaceBetween,
     modifier = Modifier
       .fillMaxWidth()
-      .storyRowBackground(isSelected = false)
+      .storyCardSize()
+      .glassPane(StoryCardShape)
       .clickable { onEvent(StoriesLandingEvent.AddStoryClicked) }
-      .storyRowContentPadding()
+      .padding(14.dp)
       .testTag(StoriesLandingTestTags.ADD_STORY_ROW)
   ) {
     Box(modifier = Modifier.size(48.dp)) {
@@ -217,46 +226,42 @@ private fun AddStoryRow(
       AddStoryBadge()
     }
 
-    Column(
-      modifier = Modifier
-        .weight(1f)
-        .padding(horizontal = 20.dp)
-    ) {
+    Column {
       Text(
         text = stringResource(R.string.StoriesLandingScreen__my_stories),
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurface
+        style = StoryNameStyle,
+        color = colorResource(R.color.glass_ink)
       )
       Text(
         text = stringResource(R.string.StoriesLandingFragment__tap_to_add),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        style = StoryStatusStyle,
+        color = colorResource(R.color.glass_dim)
       )
     }
   }
 }
 
-private val StoryRowHighlightInsetHorizontal = 12.dp
+private val StoryCardShape = RoundedCornerShape(24.dp)
+private val StoryNameStyle = TextStyle(fontFamily = GlassSans, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+private val StoryStatusStyle = TextStyle(fontFamily = GlassSans, fontSize = 13.sp)
 
-/** Content padding inside [storyRowBackground]; together they add up to the gutter at the sides and 5dp above and below. */
-@Composable
-private fun Modifier.storyRowContentPadding(): Modifier {
-  return this
-    .horizontalGutters(gutterSize = dimensionResource(CoreUiR.dimen.gutter) - StoryRowHighlightInsetHorizontal)
-    .padding(vertical = 3.dp)
-}
+/** Keeps the white text readable on any picture. */
+private val StoryCardShade = Brush.verticalGradient(
+  0f to Color.Black.copy(alpha = 0.3f),
+  0.4f to Color.Transparent,
+  1f to Color.Black.copy(alpha = 0.6f)
+)
 
-/**
- * The conversation list's row highlight: a rounded shape inset from the edges, filled while the row's menu is open.
- */
-@Composable
-private fun Modifier.storyRowBackground(isSelected: Boolean): Modifier {
-  val selectedColor = colorResource(R.color.conversation_list_selected_color)
+/** From this text size on, a card needs the whole width. */
+private const val LARGE_TEXT_SCALE = 1.5f
 
-  return this
-    .padding(horizontal = StoryRowHighlightInsetHorizontal, vertical = 2.dp)
-    .clip(RoundedCornerShape(18.dp))
-    .then(if (isSelected) Modifier.background(selectedColor) else Modifier)
+/** Three by four, or half as high as wide with large text, but taller where the text needs the room. */
+private fun Modifier.storyCardSize(): Modifier = layout { measurable, constraints ->
+  val width = constraints.maxWidth
+  val shapeHeight = if (fontScale >= LARGE_TEXT_SCALE) width / 2 else width * 4 / 3
+  val height = maxOf(shapeHeight, measurable.minIntrinsicHeight(width))
+  val placeable = measurable.measure(Constraints.fixed(width, height))
+  layout(width, height) { placeable.place(0, 0) }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -269,11 +274,18 @@ private fun StoryRowItem(
   val haptics = LocalHapticFeedback.current
 
   Box {
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
+    Box(
       modifier = Modifier
         .fillMaxWidth()
-        .storyRowBackground(isSelected = isMenuOpen)
+        .storyCardSize()
+        .clip(StoryCardShape)
+        .then(
+          if (row.viewState == StoryViewState.UNVIEWED) {
+            Modifier.border(2.dp, colorResource(R.color.glass_solid), StoryCardShape)
+          } else {
+            Modifier
+          }
+        )
         .combinedClickable(
           onClick = { onEvent(StoriesLandingEvent.StoryClicked(row.recipientId)) },
           onLongClick = if (row.canShowContextMenu) {
@@ -285,33 +297,48 @@ private fun StoryRowItem(
             null
           }
         )
-        .storyRowContentPadding()
         .testTag(StoriesLandingTestTags.storyRow(row.recipientId))
     ) {
       val contentAlpha = if (row.isHidden) HIDDEN_STORY_ALPHA else 1f
 
-      StoryAvatar(row = row, onEvent = onEvent, modifier = Modifier.alpha(contentAlpha))
+      StoryThumbnail(
+        thumbnail = row.primaryStory.thumbnail,
+        transitionTag = storyPreviewViewTag(row.recipientId),
+        modifier = Modifier
+          .matchParentSize()
+          .alpha(contentAlpha)
+      )
 
       Column(
+        verticalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
-          .weight(1f)
-          .padding(horizontal = 20.dp)
+          .fillMaxSize()
+          .background(StoryCardShade)
+          .padding(14.dp)
       ) {
-        StoryName(row = row, modifier = Modifier.alpha(contentAlpha))
-        StoryStatus(status = row.status, contentAlpha = contentAlpha)
-        if (row.showReplyIcon) {
-          Icon(
-            imageVector = ImageVector.vectorResource(if (row.hasReplies) R.drawable.ic_messages_solid_20 else R.drawable.symbol_reply_fill_24),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-              .size(20.dp)
-              .alpha(contentAlpha)
-          )
+        Row(
+          horizontalArrangement = Arrangement.SpaceBetween,
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          StoryAvatar(row = row, onEvent = onEvent, modifier = Modifier.alpha(contentAlpha))
+
+          if (row.showReplyIcon) {
+            Icon(
+              imageVector = ImageVector.vectorResource(if (row.hasReplies) R.drawable.ic_messages_solid_20 else R.drawable.symbol_reply_fill_24),
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier
+                .size(20.dp)
+                .alpha(contentAlpha)
+            )
+          }
+        }
+
+        Column {
+          StoryName(row = row, modifier = Modifier.alpha(contentAlpha))
+          StoryStatus(status = row.status, contentAlpha = contentAlpha)
         }
       }
-
-      StoryThumbnails(row = row, modifier = Modifier.alpha(contentAlpha))
     }
 
     StoryContextMenu(row = row, isMenuOpen = isMenuOpen, onEvent = onEvent)
@@ -400,15 +427,15 @@ private fun StoryName(row: StoryRow, modifier: Modifier = Modifier) {
             appendInlineContent("official")
           },
           inlineContent = inlineContent + ("official" to officialIcon),
-          style = MaterialTheme.typography.bodyLarge,
-          color = MaterialTheme.colorScheme.onSurface
+          style = StoryNameStyle,
+          color = Color.White
         )
       } else {
         Text(
           text = annotatedText,
           inlineContent = inlineContent,
-          style = MaterialTheme.typography.bodyLarge,
-          color = MaterialTheme.colorScheme.onSurface
+          style = StoryNameStyle,
+          color = Color.White
         )
       }
     }
@@ -443,15 +470,15 @@ private fun StoryStatus(status: StoriesLandingState.Status, contentAlpha: Float)
           } else {
             stringResource(R.string.StoriesLandingScreen__sending)
           },
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = StoryStatusStyle,
+          color = Color.White.copy(alpha = 0.8f),
           modifier = Modifier.alpha(contentAlpha)
         )
       }
       is StoriesLandingState.Status.Failed -> {
         Text(
           text = stringResource(if (status.isPartial) R.string.StoriesLandingScreen__partially_sent else R.string.StoriesLandingScreen__send_failed),
-          style = MaterialTheme.typography.bodyMedium,
+          style = StoryStatusStyle,
           color = colorResource(R.color.signal_alert_primary),
           modifier = Modifier.alpha(contentAlpha)
         )
@@ -460,50 +487,14 @@ private fun StoryStatus(status: StoriesLandingState.Status, contentAlpha: Float)
         val (date, dateDescription) = DateUtils.getBriefRelativeTimeSpanString(LocalContext.current, Locale.getDefault(), status.dateSent)
         Text(
           text = date,
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = StoryStatusStyle,
+          color = Color.White.copy(alpha = 0.8f),
           modifier = Modifier
             .alpha(contentAlpha)
             .semantics { contentDescription = dateDescription }
         )
       }
     }
-  }
-}
-
-/**
- * The story's thumbnail, with the user's second-newest story fanned out behind it for My Stories.
- */
-@Composable
-private fun StoryThumbnails(row: StoryRow, modifier: Modifier = Modifier) {
-  Box(
-    modifier = modifier
-      .padding(vertical = 10.dp)
-      .size(width = 52.dp, height = 76.dp)
-  ) {
-    if (row.secondaryThumbnail != null) {
-      StoryThumbnail(
-        thumbnail = row.secondaryThumbnail,
-        transitionTag = null,
-        modifier = Modifier
-          .offset(y = 2.dp)
-          .size(width = 36.dp, height = 64.dp)
-          .rotate(-10.89f)
-      )
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(colorResource(R.color.signal_background_primary), RoundedCornerShape(10.dp))
-      )
-    }
-
-    StoryThumbnail(
-      thumbnail = row.primaryStory.thumbnail,
-      transitionTag = storyPreviewViewTag(row.recipientId),
-      modifier = Modifier
-        .align(Alignment.Center)
-        .size(width = 48.dp, height = 72.dp)
-    )
   }
 }
 
@@ -517,7 +508,7 @@ private fun StoryThumbnail(
   transitionTag: String?,
   modifier: Modifier = Modifier
 ) {
-  val cornerRadius = with(LocalDensity.current) { 10.dp.toPx() }
+  val cornerRadius = with(LocalDensity.current) { 24.dp.toPx() }
 
   AndroidView(
     factory = { context -> StoryThumbnailView(context, cornerRadius, isSharedElement = transitionTag != null) },
@@ -677,7 +668,7 @@ private fun HiddenStoriesHeader(
       .fillMaxWidth()
       .heightIn(min = 48.dp)
       .clickable { onEvent(StoriesLandingEvent.HiddenStoriesHeaderClicked) }
-      .horizontalGutters()
+      .padding(horizontal = 4.dp)
       .padding(top = 16.dp, bottom = 12.dp)
       .testTag(StoriesLandingTestTags.HIDDEN_STORIES_HEADER)
   ) {

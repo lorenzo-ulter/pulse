@@ -14,8 +14,7 @@
         android:id="@+id/contact_photo_container"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="16dp"
-        android:layout_marginTop="3dp"
+        android:layout_marginStart="8dp"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent">
@@ -54,11 +53,15 @@
         app:layout_constraintBottom_toTopOf="@id/subtitle_container"
         app:layout_constraintVertical_chainStyle="packed"
         app:layout_constraintHorizontal_bias="0"
-        android:layout_marginStart="16dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="16dp"
         android:drawablePadding="3dp"
         android:ellipsize="end"
+        android:fontFamily="@font/glass_sans_semibold"
         android:gravity="center_vertical"
         android:maxLines="1"
+        android:textColor="@color/glass_ink"
+        android:textSize="16sp"
         android:transitionName="recipient_name"
         tools:ignore="UnusedAttribute"
         tools:text="J. Jonah Jameson" />
@@ -67,6 +70,7 @@
         android:id="@+id/subtitle_container"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginEnd="16dp"
         android:orientation="horizontal"
         app:layout_constrainedWidth="true"
         app:layout_constraintTop_toBottomOf="@id/title"
@@ -112,7 +116,7 @@
             android:ellipsize="end"
             android:gravity="center_vertical"
             android:maxLines="1"
-            android:textColor="@color/signal_colorOnSurfaceVariant"
+            android:textColor="@color/glass_dim"
             android:textDirection="ltr"
             tools:text="(123) 123-1234" />
 

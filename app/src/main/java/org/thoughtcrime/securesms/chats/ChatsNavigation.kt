@@ -108,9 +108,8 @@ private fun ConversationEntry(route: MainDetailRoute.Conversation) {
     clazz = ConversationFragment::class.java,
     fragmentState = fragmentState,
     arguments = arguments,
-    modifier = Modifier
-      .background(MaterialTheme.colorScheme.background)
-      .fillMaxSize()
+    // Fork: no background, a chat shows the glass of the window. Beside the list, the pane has a background of its own.
+    modifier = Modifier.fillMaxSize()
   ) { fragment ->
     backPressedState.attach(fragment)
 

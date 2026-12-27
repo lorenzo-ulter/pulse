@@ -55,7 +55,7 @@ class BenchmarkSetupActivity : BaseActivity() {
     }
 
     lifecycleScope.launch(Dispatchers.IO) {
-      when (intent.extras!!.getString("setup-type")) {
+      when (intent.extras?.getString("setup-type")) {
         "cold-start" -> setupColdStart()
         "conversation-open" -> setupConversationOpen()
         "conversation-list-search" -> setupConversationListSearch()
@@ -66,6 +66,11 @@ class BenchmarkSetupActivity : BaseActivity() {
         "thread-delete" -> setupThreadDelete()
         "thread-delete-group" -> setupThreadDeleteGroup()
         "backup-restore" -> setupBackupRestore()
+        "glass-demo" -> {
+          GlassDemo.setUp()
+          // Otherwise this empty screen stays under the app.
+          finishAndRemoveTask()
+        }
       }
       setupComplete = true
     }

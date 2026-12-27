@@ -19,8 +19,18 @@ import org.signal.core.util.logging.Log
  *
  * The assumptions are necessary to force the requested scroll position/layout to occur even if the request
  * happens prior to the data source populating the recycler view/adapter.
+ *
+ * Fork: messages stay laid out for [spaceBelow] pixels past the bottom, where they show through the glass message box.
  */
-class ConversationLayoutManager(context: Context) : LinearLayoutManager(context, RecyclerView.VERTICAL, true) {
+class ConversationLayoutManager(
+  context: Context,
+  private val spaceBelow: () -> Int = { 0 }
+) : LinearLayoutManager(context, RecyclerView.VERTICAL, true) {
+
+  override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
+    super.calculateExtraLayoutSpace(state, extraLayoutSpace)
+    extraLayoutSpace[1] = maxOf(extraLayoutSpace[1], spaceBelow())
+  }
 
   private var afterScroll: (() -> Unit)? = null
 

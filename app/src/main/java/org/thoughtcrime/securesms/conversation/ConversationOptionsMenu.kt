@@ -97,6 +97,8 @@ internal object ConversationOptionsMenu {
         } else if (!isPushAvailable) {
           hideMenuItem(menu, R.id.menu_call_secure)
           hideMenuItem(menu, R.id.menu_video_secure)
+        } else {
+          moveToOverflow(menu, R.id.menu_video_secure)
         }
 
         return
@@ -119,6 +121,7 @@ internal object ConversationOptionsMenu {
       if (!recipient.isGroup) {
         if (isPushAvailable) {
           menuInflater.inflate(R.menu.conversation_callable_secure, menu)
+          moveToOverflow(menu, R.id.menu_video_secure)
         }
       } else if (recipient.isGroup) {
         if (isActiveV2Group) {
@@ -246,6 +249,11 @@ internal object ConversationOptionsMenu {
       }
 
       return true
+    }
+
+    /** Fork: only the call button stays on the glass, which leaves room for the name. */
+    private fun moveToOverflow(menu: Menu, @IdRes menuItem: Int) {
+      menu.findItem(menuItem)?.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
     }
 
     private fun hideMenuItem(menu: Menu, @IdRes menuItem: Int) {

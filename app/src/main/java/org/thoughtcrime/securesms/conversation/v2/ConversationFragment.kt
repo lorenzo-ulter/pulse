@@ -21,8 +21,6 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PointF
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
@@ -1140,7 +1138,6 @@ class ConversationFragment :
       requireActivity(),
       listOf(binding.toolbarBackground),
       { color -> chatScrims.statusBarColor = color },
-      viewModel::wallpaperSnapshot,
       { viewModel.recipientSnapshot?.isReleaseNotes == true },
       viewLifecycleOwner,
       incognito = args.isIncognito
@@ -1567,6 +1564,7 @@ class ConversationFragment :
   private fun startActionMode() {
     viewModel.setIsInActionMode(true)
 
+    binding.conversationItemRecyclerFrame.frost(actionModeTopBarView)
     actionModeTopBarView.isVisible = true
     actionModeTopBarView.onCloseClick = this::finishActionMode
     actionModeTopBarView.title = calculateSelectedItemCount()
@@ -1795,7 +1793,6 @@ class ConversationFragment :
     val attachListener = { _: View ->
       container.toggleInput(ChatKeyboards.Attachment, composeText)
     }
-    binding.conversationInputPanel.attachButton.setOnClickListener(attachListener)
     binding.conversationInputPanel.inlineAttachmentButton.setOnClickListener(attachListener)
 
     presentGroupCallJoinButton()
@@ -2321,13 +2318,8 @@ class ConversationFragment :
 
   private fun updateNavigationIconForNormal(isFullScreenPane: Boolean) {
     if (!resources.isSplitPane() || isFullScreenPane) {
-      binding.toolbar.setNavigationIcon(CoreUiR.drawable.symbol_arrow_start_24)
-      binding.toolbar.navigationIcon?.setTint(
-        ContextCompat.getColor(
-          requireContext(),
-          if (viewModel.wallpaperSnapshot != null) CoreUiR.color.signal_colorNeutralInverse else CoreUiR.color.signal_colorOnSurface
-        )
-      )
+      binding.toolbar.setNavigationIcon(R.drawable.glass_back_24)
+      binding.toolbar.navigationIcon?.setTint(ContextCompat.getColor(requireContext(), R.color.glass_ink))
       binding.toolbar.setNavigationContentDescription(R.string.ConversationFragment__content_description_back_button)
       binding.toolbar.setNavigationOnClickListener {
         container.hideKeyboard(composeText)
@@ -2412,22 +2404,14 @@ class ConversationFragment :
 
     val wallpaperEnabled = chatWallpaper != null || recipient.isReleaseNotes
 
-    val toolbarTint = ContextCompat.getColor(
-      requireContext(),
-      if (wallpaperEnabled) {
-        CoreUiR.color.signal_colorNeutralInverse
-      } else {
-        CoreUiR.color.signal_colorOnSurface
-      }
-    )
+    // Fork: these sit on glass, which looks the same with or without a wallpaper.
+    val toolbarTint = ContextCompat.getColor(requireContext(), R.color.glass_ink)
 
     binding.toolbar.setTitleTextColor(toolbarTint)
     binding.toolbar.setActionItemTint(toolbarTint)
     binding.toolbar.navigationIcon?.setTint(toolbarTint)
 
     backgroundBinding.conversationWallpaper.visible = wallpaperEnabled
-    binding.scrollToBottom.setWallpaperEnabled(wallpaperEnabled)
-    binding.scrollToMention.setWallpaperEnabled(wallpaperEnabled)
     binding.conversationDisabledInput.setWallpaperEnabled(wallpaperEnabled)
     inputPanel.setWallpaperEnabled(wallpaperEnabled)
 
@@ -2437,17 +2421,6 @@ class ConversationFragment :
     if (stateChanged) {
       binding.conversationItemRecycler.invalidateItemDecorations()
     }
-
-    binding.scrollDateHeader.setBackgroundResource(
-      if (wallpaperEnabled) R.drawable.sticky_date_header_background_wallpaper else R.drawable.sticky_date_header_background
-    )
-
-    binding.scrollDateHeader.setTextColor(
-      ContextCompat.getColor(
-        requireContext(),
-        if (wallpaperEnabled) R.color.sticky_header_foreground_wallpaper else CoreUiR.color.signal_colorOnSurfaceVariant
-      )
-    )
 
     if (!inputPanel.isHidden) {
       setNavBarBackgroundColor(wallpaperEnabled)
@@ -2482,13 +2455,8 @@ class ConversationFragment :
   }
 
   private fun setNavBarBackgroundColor(hasWallpaper: Boolean) {
-    val navColor = if (hasWallpaper) {
-      R.color.conversation_navigation_wallpaper
-    } else {
-      CoreUiR.color.signal_colorBackground
-    }
-
-    chatScrims.navigationBarColor = ContextCompat.getColor(requireContext(), navColor)
+    // Fork: the messages go on down to the edge of the screen.
+    chatScrims.navigationBarColor = Color.TRANSPARENT
     chatScrims.attachmentKeyboardColor = androidx.compose.ui.graphics.Color(
       ContextCompat.getColor(
         requireContext(),
@@ -2500,12 +2468,6 @@ class ConversationFragment :
   private fun presentChatColors(chatColors: ChatColors) {
     recyclerViewColorizer.setChatColors(chatColors)
     stickerConfirmation.sendColor = ComposeColor(chatColors.asSingleColor())
-    binding.scrollToMention.setUnreadCountBackgroundTint(chatColors.asSingleColor())
-    binding.scrollToBottom.setUnreadCountBackgroundTint(chatColors.asSingleColor())
-    binding.conversationInputPanel.buttonToggle.background.apply {
-      colorFilter = PorterDuffColorFilter(chatColors.asSingleColor(), PorterDuff.Mode.MULTIPLY)
-      invalidateSelf()
-    }
   }
 
   private fun presentScrollButtons(scrollButtonState: ConversationScrollButtonState) {
@@ -2781,8 +2743,24 @@ class ConversationFragment :
 
   private fun getVoiceNoteMediaController() = requireListener<VoiceNoteMediaControllerOwner>().voiceNoteMediaController
 
+  /** Fork: turns everything that floats over the messages into frosted glass. */
+  private fun initializeGlass() {
+    val glass = binding.conversationItemRecyclerFrame
+
+    glass.frostToolbar(binding.toolbar)
+    glass.frost(binding.conversationTitleView.root)
+    glass.frost(binding.scrollDateHeader, radius = 14f)
+    glass.frost(binding.scrollToBottom.button, radius = 22f)
+    glass.frost(binding.scrollToMention.button, radius = 22f)
+    glass.frost(binding.conversationInputPanel.composeBubble)
+    glass.frost(inputPanel.findViewById(R.id.quick_audio_toggle))
+  }
+
   private fun initializeConversationThreadUi() {
-    layoutManager = ConversationLayoutManager(requireContext())
+    initializeGlass()
+
+    val glass = binding.conversationItemRecyclerFrame
+    layoutManager = ConversationLayoutManager(requireContext()) { glass.spaceBelow }
     binding.conversationItemRecycler.setHasFixedSize(false)
     binding.conversationItemRecycler.layoutManager = layoutManager
     scrollListener = ScrollListener()
@@ -2970,9 +2948,9 @@ class ConversationFragment :
       }
 
       composeText.text.isNullOrBlank() && !attachmentManager.isAttachmentPresent -> {
-        buttonToggle.display(binding.conversationInputPanel.attachButton)
+        buttonToggle.display(binding.conversationInputPanel.noButton)
         quickAttachment.show()
-        inlineAttachment.hide(true)
+        inlineAttachment.show()
       }
 
       else -> {

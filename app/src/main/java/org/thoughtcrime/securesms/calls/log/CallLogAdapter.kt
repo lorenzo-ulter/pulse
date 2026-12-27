@@ -381,7 +381,7 @@ class CallLogAdapter(
         if (call.record.isDisplayedAsMissedCallInUi) {
           CoreUiR.color.signal_colorError
         } else {
-          CoreUiR.color.signal_colorOnSurfaceVariant
+          R.color.glass_dim
         }
       )
 

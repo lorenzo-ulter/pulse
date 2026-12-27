@@ -171,7 +171,7 @@ object TestUsers {
     return others
   }
 
-  fun setupGroup(withLabels: Boolean = false): GroupId.V2 {
+  fun setupGroup(withLabels: Boolean = false, title: String = "Title"): GroupId.V2 {
     val members = setupTestClients(5)
     val self = Recipient.self()
 
@@ -190,7 +190,7 @@ object TestUsers {
     }
 
     val group = DecryptedGroup(
-      title = "Title",
+      title = title,
       avatar = "",
       disappearingMessagesTimer = DecryptedTimer(),
       accessControl = AccessControl(),

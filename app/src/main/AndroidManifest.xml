@@ -20,7 +20,7 @@
     <!-- Permissions                             -->
     <!-- ======================================= -->
     <permission android:name="${applicationId}.ACCESS_SECRETS" android:label="Access to TextSecure Secrets" android:protectionLevel="signature" />
-    <uses-permission android:name="org.thoughtcrime.securesms.ACCESS_SECRETS" />
+    <uses-permission android:name="${applicationId}.ACCESS_SECRETS" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -120,7 +120,7 @@
             android:value="true" />
         <meta-data
             android:name="android.telephony.PROPERTY_SATELLITE_DATA_OPTIMIZED"
-            android:value="org.thoughtcrime.securesms" />
+            android:value="${applicationId}" />
 
         <!-- ======================================= -->
         <!-- Activities                              -->
@@ -720,7 +720,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="vnd.android.cursor.item/vnd.org.thoughtcrime.securesms.contact" />
+                <data android:mimeType="vnd.android.cursor.item/vnd.${applicationId}.contact" />
             </intent-filter>
         </activity>
 
@@ -736,13 +736,13 @@
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="vnd.android.cursor.item/vnd.org.thoughtcrime.securesms.call" />
+                <data android:mimeType="vnd.android.cursor.item/vnd.${applicationId}.call" />
             </intent-filter>
 
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="vnd.android.cursor.item/vnd.org.thoughtcrime.securesms.videocall" />
+                <data android:mimeType="vnd.android.cursor.item/vnd.${applicationId}.videocall" />
             </intent-filter>
 
         </activity>
@@ -836,7 +836,7 @@
             android:enableOnBackInvokedCallback="true"
             android:exported="false"
             android:resizeableActivity="true"
-            android:theme="@style/Theme.Signal.DayNight.NoActionBar"
+            android:theme="@style/Theme.Signal.WallpaperGlass"
             android:windowSoftInputMode="stateUnchanged" />
 
         <activity

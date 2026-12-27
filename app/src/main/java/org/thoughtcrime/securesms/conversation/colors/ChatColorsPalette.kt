@@ -1,5 +1,8 @@
 package org.thoughtcrime.securesms.conversation.colors
 
+import android.content.res.Configuration
+import android.content.res.Resources
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.graphics.toArgb
 import org.signal.core.ui.compose.theme.NameColors
 
@@ -16,6 +19,10 @@ object ChatColorsPalette {
       ChatColors.Id.BuiltIn,
       0xFF315FF4.toInt()
     )
+
+    /** Fork: grey glass, for your own bubbles until you pick a color. On light glass, white text needs the darker one. */
+    private val GLASS_ON_DARK = ChatColors.forColor(ChatColors.Id.BuiltIn, 0x80969696.toInt())
+    private val GLASS_ON_LIGHT = ChatColors.forColor(ChatColors.Id.BuiltIn, 0xD95C5C5E.toInt())
 
     // endregion
 
@@ -163,7 +170,19 @@ object ChatColorsPalette {
     // endregion
 
     @JvmStatic
-    val default = ULTRAMARINE
+    val default: ChatColors
+      get() = if (isDarkMode()) GLASS_ON_DARK else GLASS_ON_LIGHT
+
+    private fun isDarkMode(): Boolean {
+      return when (AppCompatDelegate.getDefaultNightMode()) {
+        AppCompatDelegate.MODE_NIGHT_YES -> true
+        AppCompatDelegate.MODE_NIGHT_NO -> false
+        else -> {
+          val uiMode = Resources.getSystem()?.configuration?.uiMode ?: 0
+          uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        }
+      }
+    }
 
     /*
      * If updating this list of colors, make sure to update the backup import/export colors as well.

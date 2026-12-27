@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import androidx.annotation.MainThread
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.content.res.ResourcesCompat
 import com.airbnb.lottie.SimpleColorFilter
 import org.signal.core.models.media.Media
 import org.signal.core.util.concurrent.SignalExecutors
@@ -18,6 +19,7 @@ import org.thoughtcrime.securesms.util.MediaUtil
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import org.signal.core.ui.R as CoreUiR
 
 /**
  * Renders Avatar objects into Media objects. This can involve creating a Bitmap, depending on the
@@ -31,9 +33,10 @@ object AvatarRenderer {
 
   @MainThread
   fun getTypeface(context: Context): Typeface {
-    val interMedium = typeface ?: Typeface.createFromAsset(context.assets, "fonts/Inter-Medium.otf")
-    typeface = interMedium
-    return interMedium
+    // Fork: the initials use the font of the rest of the app.
+    val medium = typeface ?: ResourcesCompat.getFont(context, CoreUiR.font.glass_sans_medium) ?: Typeface.DEFAULT
+    typeface = medium
+    return medium
   }
 
   fun renderAvatar(context: Context, avatar: Avatar, onAvatarRendered: (Media) -> Unit, onRenderFailed: (Throwable?) -> Unit) {

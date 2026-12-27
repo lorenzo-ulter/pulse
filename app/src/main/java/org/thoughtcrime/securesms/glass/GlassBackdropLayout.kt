@@ -1,0 +1,263 @@
+package org.thoughtcrime.securesms.glass
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.util.AttributeSet
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
+import androidx.annotation.RequiresApi
+import androidx.appcompat.widget.ActionMenuView
+import androidx.appcompat.widget.SearchView
+import androidx.appcompat.widget.Toolbar
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.withClip
+import org.signal.core.ui.util.ViewUtil
+import org.thoughtcrime.securesms.R
+
+/**
+ * Fork only: the view version of [GlassBackdrop]. Holds the content that scrolls behind the frosted pieces of a screen
+ * made of views, and lets those pieces, set up with [frost], show it blurred.
+ *
+ * The window is see-through, so a piece erases the sharp content under it before drawing the blurred copy. The parent
+ * therefore has to draw into a layer of its own, with this as its first child, which [onAttachedToWindow] sets up.
+ */
+class GlassBackdropLayout @JvmOverloads constructor(
+  context: Context,
+  attrs: AttributeSet? = null
+) : FrameLayout(context, attrs) {
+
+  /** How far the parent goes on below this view. The content is drawn there too, under the message box. */
+  var spaceBelow: Int = 0
+    private set
+
+  private val backdrop: Backdrop? = if (Build.VERSION.SDK_INT >= 31) Backdrop() else null
+  private val panes = mutableListOf<View>()
+  private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+
+  init {
+    clipChildren = false
+  }
+
+  /** Makes [view] a frosted piece of glass. */
+  fun frost(view: View, radius: Float = PANE_RADIUS_DP) {
+    view.background = GlassPaneDrawable(view, ViewUtil.dpToPx(context, radius.toInt()).toFloat())
+    if (view !in panes) {
+      panes += view
+    }
+  }
+
+  /** Splits [toolbar] into floating pieces: the back button, the buttons at the end, and the search field. */
+  fun frostToolbar(toolbar: Toolbar) {
+    for (i in 0 until toolbar.childCount) {
+      frostToolbarChild(toolbar.getChildAt(i))
+    }
+
+    toolbar.setOnHierarchyChangeListener(object : OnHierarchyChangeListener {
+      override fun onChildViewAdded(parent: View, child: View) = frostToolbarChild(child)
+      override fun onChildViewRemoved(parent: View, child: View) = Unit
+    })
+  }
+
+  private fun frostToolbarChild(child: View) {
+    val size = ViewUtil.dpToPx(context, PANE_SIZE_DP)
+
+    when (child) {
+      is ImageButton -> {
+        child.updateSize(size, size)
+        child.minimumWidth = 0
+        child.setPadding(0, 0, 0, 0)
+        child.scaleType = ImageView.ScaleType.CENTER
+        child.foreground = ContextCompat.getDrawable(context, R.drawable.glass_pane_ripple)
+      }
+
+      is ActionMenuView -> child.updateSize(ViewGroup.LayoutParams.WRAP_CONTENT, size)
+      is SearchView -> {
+        child.updateSize(ViewGroup.LayoutParams.WRAP_CONTENT, size)
+        (child.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = ViewUtil.dpToPx(context, SEARCH_GAP_DP)
+        // The line under the text.
+        child.findViewById<View>(androidx.appcompat.R.id.search_plate)?.background = null
+      }
+      else -> return
+    }
+
+    frost(child)
+  }
+
+  private fun View.updateSize(width: Int, height: Int) {
+    val params = layoutParams ?: return
+    params.width = width
+    params.height = height
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    (parent as? View)?.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+  }
+
+  override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+    spaceBelow = maxOf(0, ((parent as? View)?.height ?: bottom) - bottom)
+    super.onLayout(changed, left, top, right, bottom)
+    refreshPanes()
+  }
+
+  override fun onDescendantInvalidated(child: View, target: View) {
+    super.onDescendantInvalidated(child, target)
+    refreshPanes()
+  }
+
+  private fun refreshPanes() {
+    for (i in panes.indices) {
+      panes[i].invalidate()
+    }
+  }
+
+  override fun dispatchDraw(canvas: Canvas) {
+    val height = height + spaceBelow
+
+    if (Build.VERSION.SDK_INT >= 31 && backdrop != null && canvas.isHardwareAccelerated) {
+      backdrop.record(width, height) { super.dispatchDraw(it) }
+      canvas.drawRenderNode(backdrop.content)
+    } else {
+      super.dispatchDraw(canvas)
+    }
+
+    if (canvas.isHardwareAccelerated) {
+      fade(canvas, gone = 0f, solid = ViewUtil.dpToPx(context, TOP_FADE_DP).toFloat())
+      if (spaceBelow > 0) {
+        fade(canvas, gone = height.toFloat(), solid = height - spaceBelow * BOTTOM_FADE)
+      }
+    }
+  }
+
+  /** Fades the content between the height where it is [gone] and the one where it is [solid]. */
+  private fun fade(canvas: Canvas, gone: Float, solid: Float) {
+    fadePaint.shader = LinearGradient(0f, gone, 0f, solid, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
+    canvas.drawRect(0f, minOf(gone, solid), width.toFloat(), maxOf(gone, solid), fadePaint)
+  }
+
+  @RequiresApi(31)
+  private class Backdrop {
+    val content = RenderNode("glass content")
+
+    inline fun record(width: Int, height: Int, draw: (Canvas) -> Unit) {
+      content.setPosition(0, 0, width, height)
+      val canvas = content.beginRecording(width, height)
+      try {
+        draw(canvas)
+      } finally {
+        content.endRecording()
+      }
+    }
+  }
+
+  private inner class GlassPaneDrawable(private val pane: View, private val radius: Float) : Drawable() {
+    private val blur: RenderNode? = if (Build.VERSION.SDK_INT >= 31) blurNode() else null
+    private val blurRadius = ViewUtil.dpToPx(context, BLUR_RADIUS_DP)
+    private val margin = blurRadius * 2
+
+    private val path = Path()
+    private val rect = RectF()
+    private val paneLocation = IntArray(2)
+    private val contentLocation = IntArray(2)
+
+    private val erasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+    private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeWidth = ViewUtil.dpToPx(context, 2).toFloat()
+      color = ContextCompat.getColor(context, R.color.glass_line)
+    }
+
+    private val tint = ContextCompat.getColor(context, R.color.glass_pane_chat)
+    private val tintWithoutBlur = ContextCompat.getColor(context, R.color.glass_pane_no_blur)
+
+    @RequiresApi(31)
+    private fun blurNode() = RenderNode("glass pane")
+
+    override fun draw(canvas: Canvas) {
+      if (bounds.isEmpty) return
+
+      rect.set(bounds)
+      path.rewind()
+      path.addRoundRect(rect, radius, radius, Path.Direction.CW)
+
+      val blurred = Build.VERSION.SDK_INT >= 31 && drawBlur(canvas)
+
+      tintPaint.color = if (blurred) tint else tintWithoutBlur
+      canvas.drawPath(path, tintPaint)
+      // Half of the stroke is clipped away, which leaves a crisp line on the inside of the edge.
+      canvas.withClip(path) { drawPath(path, linePaint) }
+    }
+
+    @RequiresApi(31)
+    private fun drawBlur(canvas: Canvas): Boolean {
+      val content = backdrop?.content ?: return false
+      if (blur == null || !canvas.isHardwareAccelerated || !content.hasDisplayList()) return false
+
+      pane.getLocationInWindow(paneLocation)
+      this@GlassBackdropLayout.getLocationInWindow(contentLocation)
+
+      val width = bounds.width() + margin * 2
+      val height = bounds.height() + margin * 2
+      blur.setPosition(-margin, -margin, width - margin, height - margin)
+      blur.setRenderEffect(RenderEffect.createBlurEffect(blurRadius.toFloat(), blurRadius.toFloat(), Shader.TileMode.DECAL))
+
+      val recording = blur.beginRecording(width, height)
+      try {
+        recording.translate(
+          (margin + contentLocation[0] - paneLocation[0]).toFloat(),
+          (margin + contentLocation[1] - paneLocation[1]).toFloat()
+        )
+        recording.drawRenderNode(content)
+      } finally {
+        blur.endRecording()
+      }
+
+      canvas.drawPath(path, erasePaint)
+      canvas.withClip(path) { drawRenderNode(blur) }
+      return true
+    }
+
+    override fun getOutline(outline: Outline) {
+      outline.setRoundRect(Rect(bounds), radius)
+      outline.alpha = 0f
+    }
+
+    override fun setAlpha(alpha: Int) = Unit
+    override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+  }
+
+  companion object {
+    const val PANE_SIZE_DP = 52
+    const val PANE_RADIUS_DP = 26f
+
+    private const val SEARCH_GAP_DP = 8
+    private const val BLUR_RADIUS_DP = 24
+    private const val TOP_FADE_DP = 36
+
+    /** The part of the space below that the content fades out in. */
+    private const val BOTTOM_FADE = 0.55f
+  }
+}

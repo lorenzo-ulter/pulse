@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork only: colors and themes of the glass look, see the glass package. Dark values are in values-night/glass.xml -->
+<resources>
+    <color name="glass_clear">#00FFFFFF</color>
+    <color name="glass_chip">#1F000000</color>
+    <color name="glass_window_tint">#A0000000</color>
+
+    <!-- Text on the glass -->
+    <color name="glass_ink">#FF1B1B1D</color>
+    <color name="glass_dim">#FF55575C</color>
+
+    <!-- Frosted floating pieces, with and without blur behind them -->
+    <color name="glass_pane">#8CFFFFFF</color>
+    <color name="glass_pane_chat">#BDF7F7F7</color>
+    <color name="glass_pane_no_blur">#F2F2F2F2</color>
+    <color name="glass_line">#1A000000</color>
+    <color name="glass_selected">#1F000000</color>
+
+    <!-- The one solid button and the unread counts -->
+    <color name="glass_solid">#FF1B1B1D</color>
+    <color name="glass_on_solid">#FFFFFFFF</color>
+
+    <!-- The other person's bubbles. Your own are the default color in ChatColorsPalette -->
+    <color name="glass_bubble">#B3FFFFFF</color>
+
+    <!-- The message box and the round button next to it -->
+    <dimen name="glass_compose_height">52dp</dimen>
+    <string name="glass_message_hint" translatable="false">Message</string>
+
+    <!-- Manifest theme of the glass screens: stays opaque, so the launcher is hidden behind the app -->
+    <style name="Theme.Signal.WallpaperGlass" parent="Theme.Signal.DayNight.NoActionBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@color/glass_window_tint</item>
+    </style>
+
+    <!-- Layered on the runtime theme only -->
+    <style name="Signal.WallpaperGlassWindow" parent="">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@color/glass_window_tint</item>
+        <item name="android:colorBackground">@android:color/transparent</item>
+    </style>
+</resources>

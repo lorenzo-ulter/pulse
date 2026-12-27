@@ -42,7 +42,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -302,13 +304,19 @@ fun ChatReactionOverlay(
       }
     }
 
+    // Fork: messages show through behind the status bar too, so the shade goes up all the way.
+    val lightShade = colorResource(R.color.reactions_screen_light_shade_color)
+    val darkShade = colorResource(R.color.reactions_screen_dark_shade_color)
     Box(
       modifier = Modifier
         .fillMaxSize()
         .onGloballyPositioned { controller.onPlaced(placement) }
-        .graphicsLayer { alpha = shade.value }
-        .background(colorResource(R.color.reactions_screen_light_shade_color))
-        .background(colorResource(R.color.reactions_screen_dark_shade_color))
+        .drawBehind {
+          val top = overlayTop.floatValue
+          val shadeSize = Size(size.width, size.height + top)
+          drawRect(lightShade, topLeft = Offset(0f, -top), size = shadeSize, alpha = shade.value)
+          drawRect(darkShade, topLeft = Offset(0f, -top), size = shadeSize, alpha = shade.value)
+        }
     )
 
     Image(

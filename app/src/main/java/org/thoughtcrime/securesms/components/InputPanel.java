@@ -4,7 +4,6 @@ import android.animation.Animator;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.pm.PackageManager;
-import android.graphics.drawable.ColorDrawable;
 import android.text.SpannableString;
 import android.text.format.DateUtils;
 import android.util.AttributeSet;
@@ -76,7 +75,6 @@ import org.thoughtcrime.securesms.util.concurrent.AssertedSuccessListener;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -96,7 +94,7 @@ public class InputPanel extends ConstraintLayout
   private Stub<LinkPreviewView> linkPreviewStub;
   private EmojiToggle           mediaKeyboard;
   private ComposeText           composeText;
-  private ImageButton           quickCameraToggle;
+  private ImageButton           attachButton;
   private ImageButton           quickAudioToggle;
   private AnimatingToggle       buttonToggle;
   private SendButton            sendButton;
@@ -165,7 +163,7 @@ public class InputPanel extends ConstraintLayout
     this.mediaKeyboard          = findViewById(R.id.emoji_toggle);
     this.composeText            = findViewById(R.id.embedded_text_editor);
     this.composeTextContainer   = findViewById(R.id.embedded_text_editor_container);
-    this.quickCameraToggle      = findViewById(R.id.quick_camera_toggle);
+    this.attachButton           = findViewById(R.id.inline_attachment_button);
     this.quickAudioToggle       = findViewById(R.id.quick_audio_toggle);
     this.buttonToggle           = findViewById(R.id.button_toggle);
     this.sendButton             = findViewById(R.id.send_button);
@@ -201,8 +199,6 @@ public class InputPanel extends ConstraintLayout
     editMessageThumbnailHeight         = editMessageThumbnail.getLayoutParams().height;
     editMessageCancelStartMargin       = cancelParams.getMarginStart();
     editMessageCancelHiddenStartMargin = -cancelParams.width;
-
-    quickCameraToggle.setVisibility(View.GONE);
   }
 
   @Override
@@ -241,11 +237,12 @@ public class InputPanel extends ConstraintLayout
 
     mediaKeyboard.setOnClickListener(v -> listener.onEmojiToggle());
 
+    // Fork: the message box has no camera button, so holding the plus opens the camera.
     if (getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
-      quickCameraToggle.setOnClickListener(v -> listener.onQuickCameraToggleClicked());
-      quickCameraToggle.setVisibility(View.VISIBLE);
-    } else {
-      quickCameraToggle.setVisibility(View.GONE);
+      attachButton.setOnLongClickListener(v -> {
+        listener.onQuickCameraToggleClicked();
+        return true;
+      });
     }
   }
 
@@ -477,33 +474,12 @@ public class InputPanel extends ConstraintLayout
   }
 
   public void setWallpaperEnabled(boolean enabled) {
-    final int iconTint;
-    final int textColor;
-    final int textHintColor;
+    // Fork: the message box is glass, with or without a wallpaper. GlassBackdropLayout draws it.
+    final int ink = ContextCompat.getColor(getContext(), R.color.glass_ink);
 
-    if (enabled) {
-      iconTint = getContext().getResources().getColor(org.signal.core.ui.R.color.signal_colorOnSurface);
-      textColor = getContext().getResources().getColor(org.signal.core.ui.R.color.signal_colorOnSurface);
-      textHintColor = getContext().getResources().getColor(org.signal.core.ui.R.color.signal_colorOnSurfaceVariant);
-
-      setBackground(null);
-      composeContainer.setBackground(Objects.requireNonNull(ContextCompat.getDrawable(getContext(), R.drawable.compose_background_wallpaper)));
-      quickAudioToggle.setColorFilter(iconTint);
-      quickCameraToggle.setColorFilter(iconTint);
-    } else {
-      iconTint = getContext().getResources().getColor(org.signal.core.ui.R.color.signal_colorOnSurface);
-      textColor = getContext().getResources().getColor(org.signal.core.ui.R.color.signal_colorOnSurface);
-      textHintColor = getContext().getResources().getColor(org.signal.core.ui.R.color.signal_colorOnSurfaceVariant);
-
-      setBackground(new ColorDrawable(getContext().getResources().getColor(org.signal.core.ui.R.color.signal_colorSurface)));
-      composeContainer.setBackground(Objects.requireNonNull(ContextCompat.getDrawable(getContext(), R.drawable.compose_background)));
-    }
-
-    mediaKeyboard.setColorFilter(iconTint);
-    quickAudioToggle.setColorFilter(iconTint);
-    quickCameraToggle.setColorFilter(iconTint);
-    composeText.setTextColor(textColor);
-    composeText.setHintTextColor(textHintColor);
+    mediaKeyboard.setColorFilter(ink);
+    composeText.setTextColor(ink);
+    composeText.setHintTextColor(ContextCompat.getColor(getContext(), R.color.glass_dim));
     wallpaperEnabled = enabled;
     if (quoteViewStub.resolved()) {
       quoteViewStub.get().setWallpaperEnabled(enabled);
@@ -736,7 +712,7 @@ public class InputPanel extends ConstraintLayout
     }
 
     fadeOut(composeText);
-    fadeOut(quickCameraToggle);
+    fadeOut(attachButton);
     fadeOut(quickAudioToggle);
     fadeOut(buttonToggle);
   }
@@ -809,7 +785,7 @@ public class InputPanel extends ConstraintLayout
     composeText.setEnabled(enabled);
     mediaKeyboard.setEnabled(enabled);
     quickAudioToggle.setEnabled(enabled);
-    quickCameraToggle.setEnabled(enabled);
+    attachButton.setEnabled(enabled);
   }
 
   private long onRecordHideEvent() {
@@ -902,7 +878,7 @@ public class InputPanel extends ConstraintLayout
       mediaKeyboard.setAlpha(0f);
     }
 
-    for (View view : Arrays.asList(composeText, quickCameraToggle, quickAudioToggle)) {
+    for (View view : Arrays.asList(composeText, attachButton, quickAudioToggle)) {
       view.animate().cancel();
       view.setAlpha(0f);
     }
@@ -914,7 +890,7 @@ public class InputPanel extends ConstraintLayout
     }
 
     fadeIn(composeText);
-    fadeIn(quickCameraToggle);
+    fadeIn(attachButton);
     fadeIn(quickAudioToggle);
     fadeIn(buttonToggle);
   }

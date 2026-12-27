@@ -9,6 +9,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
@@ -27,6 +28,8 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -44,7 +47,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.runtime.Composable
@@ -57,12 +59,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -143,6 +143,12 @@ import org.thoughtcrime.securesms.conversationlist.RestoreCompleteBottomSheetDia
 import org.thoughtcrime.securesms.conversationlist.model.ConversationFilter
 import org.thoughtcrime.securesms.conversationlist.model.UnreadPaymentsLiveData
 import org.thoughtcrime.securesms.devicetransfer.olddevice.OldDeviceExitActivity
+import org.thoughtcrime.securesms.glass.GlassDock
+import org.thoughtcrime.securesms.glass.GlassOnScrollHelper
+import org.thoughtcrime.securesms.glass.WallpaperGlass
+import org.thoughtcrime.securesms.glass.glassBackdrop
+import org.thoughtcrime.securesms.glass.glassScene
+import org.thoughtcrime.securesms.glass.rememberGlassBackdrop
 import org.thoughtcrime.securesms.groups.ui.creategroup.CreateGroupActivity
 import org.thoughtcrime.securesms.keyvalue.SignalStore
 import org.thoughtcrime.securesms.lock.v2.CreateSvrPinActivity
@@ -184,14 +190,12 @@ import org.thoughtcrime.securesms.util.AppStartup
 import org.thoughtcrime.securesms.util.CachedInflater
 import org.thoughtcrime.securesms.util.CommunicationActions
 import org.thoughtcrime.securesms.util.DynamicNoActionBarTheme
-import org.thoughtcrime.securesms.util.Material3OnScrollHelper
 import org.thoughtcrime.securesms.util.SignalTrace
 import org.thoughtcrime.securesms.util.SplashScreenUtil
 import org.thoughtcrime.securesms.util.TopToastPopup
 import org.whispersystems.signalservice.api.websocket.WebSocketConnectionState
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import org.signal.core.ui.R as CoreUiR
 
 class MainActivity :
   PassphraseRequiredActivity(),
@@ -305,6 +309,7 @@ class MainActivity :
     AppStartup.getInstance().onCriticalRenderEventStart()
 
     super.onCreate(savedInstanceState, ready)
+    WallpaperGlass.setUp(this)
     navigator = MainNavigator(this, mainNavigationViewModel)
 
     AppForegroundObserver.addListener(appForegroundListener)
@@ -440,12 +445,11 @@ class MainActivity :
         val detailLocation by mainNavigationViewModel.detailLocation.collectAsStateWithLifecycle()
         val isConversationFullscreen = !isSplitPane && detailLocation is MainDetailRoute.Conversation
 
-        val context = LocalContext.current
         val isDarkTheme = isSystemInDarkTheme()
         val navBarColor = when {
           isSplitPane -> SignalTheme.colors.colorSurface1.toArgb()
           isConversationFullscreen -> Color.Transparent.toArgb()
-          else -> ContextCompat.getColor(context, CoreUiR.color.signal_colorSurface2)
+          else -> Color.Transparent.toArgb()
         }
 
         LaunchedEffect(isDarkTheme, navBarColor) {
@@ -601,7 +605,7 @@ class MainActivity :
     val listContainerColor = if (isSplitPane) {
       SignalTheme.colors.colorSurface1
     } else {
-      MaterialTheme.colorScheme.surface
+      Color.Transparent
     }
 
     Row(modifier = modifier.fillMaxSize()) {
@@ -631,18 +635,48 @@ class MainActivity :
           callback = toolbarCallback
         )
 
-        Box(modifier = Modifier.weight(1f)) {
-          content()
+        val isGlassDock = navigationType == NavigationType.BAR && !isSplitPane
+        val backdrop = rememberGlassBackdrop()
 
-          MainBottomChrome(
-            state = bottomChromeState,
-            callback = mainBottomChromeCallback,
-            megaphoneActionController = megaphoneActionController,
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .then(if (isGlassDock) Modifier.glassScene() else Modifier)
+        ) {
+          Box(modifier = if (isGlassDock) Modifier.glassBackdrop(backdrop) else Modifier) {
+            content()
+          }
+
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.align(Alignment.BottomCenter)
-          )
+          ) {
+            MainBottomChrome(
+              state = bottomChromeState,
+              callback = mainBottomChromeCallback,
+              megaphoneActionController = megaphoneActionController,
+              showActionButtons = !isGlassDock
+            )
+
+            AnimatedVisibility(
+              visible = isGlassDock && mainToolbarState.mode == MainToolbarMode.FULL,
+              enter = slideInVertically { it },
+              exit = slideOutVertically { it }
+            ) {
+              GlassDock(
+                state = mainNavigationState,
+                backdrop = backdrop,
+                callback = mainBottomChromeCallback,
+                onDestinationSelected = mainNavigationCallback,
+                modifier = Modifier
+                  .padding(top = 10.dp, bottom = 10.dp)
+                  .windowInsetsPadding(WindowInsets.navigationBarsCompat)
+              )
+            }
+          }
         }
 
-        if (navigationType == NavigationType.BAR && mainToolbarState.mode == MainToolbarMode.FULL) {
+        if (navigationType == NavigationType.BAR && !isGlassDock && mainToolbarState.mode == MainToolbarMode.FULL) {
           Column(
             modifier = Modifier
               .clip(contentLayoutData.navigationBarShape)
@@ -669,7 +703,7 @@ class MainActivity :
     CompositionLocalProvider(LocalSnackbarStateConsumerRegistry provides mainNavigationViewModel.snackbarRegistry) {
       SignalTheme {
         val backgroundColor = if (!isSplitPane) {
-          MaterialTheme.colorScheme.surface
+          Color.Transparent
         } else {
           SignalTheme.colors.colorSurface1
         }
@@ -730,6 +764,12 @@ class MainActivity :
   override fun onPreCreate() {
     super.onPreCreate()
     dynamicTheme.onCreate(this)
+  }
+
+  override fun onApplyThemeResource(theme: Resources.Theme, resid: Int, first: Boolean) {
+    // Layered before super reads the background color for the launcher's app-open animation.
+    theme.applyStyle(resid, true)
+    super.onApplyThemeResource(theme, R.style.Signal_WallpaperGlassWindow, first)
   }
 
   override fun onResume() {
@@ -871,10 +911,9 @@ class MainActivity :
   }
 
   override fun bindScrollHelper(recyclerView: RecyclerView, lifecycleOwner: LifecycleOwner) {
-    Material3OnScrollHelper(
+    GlassOnScrollHelper(
       activity = this,
       views = listOf(),
-      viewStubs = listOf(),
       onSetToolbarColor = {
         toolbarViewModel.setToolbarColor(it)
       },
@@ -883,10 +922,9 @@ class MainActivity :
   }
 
   override fun bindScrollHelper(recyclerView: RecyclerView, lifecycleOwner: LifecycleOwner, chatFolders: RecyclerView, setChatFolder: (Int) -> Unit) {
-    Material3OnScrollHelper(
+    GlassOnScrollHelper(
       activity = this,
       views = listOf(chatFolders),
-      viewStubs = listOf(),
       onSetToolbarColor = {
         toolbarViewModel.setToolbarColor(it)
       },

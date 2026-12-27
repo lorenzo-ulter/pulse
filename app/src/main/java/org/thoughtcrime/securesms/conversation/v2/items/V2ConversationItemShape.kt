@@ -23,11 +23,11 @@ class V2ConversationItemShape(
 ) {
 
   companion object {
-    private var bigRadius: Float = 18f.dp
-    private var smallRadius: Float = 4f.dp
+    private var bigRadius: Float = 22f.dp
+    private var smallRadius: Float = 22f.dp
 
-    private var collapsedSpacing: Float = 1f.dp
-    private var defaultSpacing: Float = 6f.dp
+    private var collapsedSpacing: Float = 1.5f.dp
+    private var defaultSpacing: Float = 5f.dp
 
     private val clusterTimeout = 3.minutes
   }

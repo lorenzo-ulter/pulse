@@ -9,6 +9,7 @@ import android.text.TextUtils;
 
 import org.signal.core.util.concurrent.SimpleTask;
 import org.signal.core.util.logging.Log;
+import org.thoughtcrime.securesms.BuildConfig;
 import org.thoughtcrime.securesms.components.webrtc.v2.CallIntent;
 import org.thoughtcrime.securesms.dependencies.AppDependencies;
 import org.thoughtcrime.securesms.recipients.Recipient;
@@ -17,7 +18,7 @@ public class VoiceCallShare extends Activity {
   
   private static final String TAG = Log.tag(VoiceCallShare.class);
 
-  private static final String VIDEO_CALL_MIME_TYPE = "vnd.android.cursor.item/vnd.org.thoughtcrime.securesms.videocall";
+  private static final String VIDEO_CALL_MIME_TYPE = "vnd.android.cursor.item/vnd." + BuildConfig.APPLICATION_ID + ".videocall";
   
   @Override
   public void onCreate(Bundle icicle) {

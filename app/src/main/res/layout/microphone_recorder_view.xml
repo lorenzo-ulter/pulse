@@ -7,15 +7,13 @@
 
     <ImageButton
         android:id="@+id/quick_audio_toggle"
-        android:layout_width="24dp"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_gravity="center_vertical"
-        android:layout_marginEnd="2dp"
         android:background="@null"
         android:contentDescription="@string/conversation_activity__quick_attachment_drawer_record_and_send_audio_description"
-        android:scaleType="fitCenter"
+        android:scaleType="center"
         app:srcCompat="@drawable/symbol_mic_24"
-        app:tint="@color/signal_colorOnSurfaceVariant" />
+        app:tint="@color/glass_ink" />
 
     <LinearLayout
         android:id="@+id/lock_drop_target"
@@ -53,8 +51,7 @@
         android:id="@+id/quick_audio_fab"
         android:layout_width="74dp"
         android:layout_height="74dp"
-        android:layout_marginStart="-18dp"
-        android:layout_marginTop="-18dp"
+        android:layout_gravity="center"
         android:background="@drawable/circle_tintable"
         android:clickable="false"
         android:padding="18dp"

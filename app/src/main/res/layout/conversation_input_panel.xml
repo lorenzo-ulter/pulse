@@ -5,7 +5,6 @@
     android:id="@+id/bottom_panel"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/signal_background_primary"
     android:clipChildren="false"
     android:clipToPadding="false">
 
@@ -13,8 +12,9 @@
         android:id="@+id/input_panel_sticker_suggestion"
         android:layout_width="0dp"
         android:layout_height="90dp"
-        android:background="@color/signal_background_secondary"
+        android:clipToPadding="false"
         android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
         android:visibility="gone"
         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
         app:layout_constraintEnd_toEndOf="parent"
@@ -46,9 +46,8 @@
         android:layout_height="0dp"
         android:layout_marginStart="12dp"
         android:layout_marginTop="8dp"
-        android:layout_marginEnd="12dp"
-        android:layout_marginBottom="8dp"
-        android:background="@drawable/compose_background"
+        android:layout_marginEnd="8dp"
+        android:layout_marginBottom="12dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@+id/button_toggle"
         app:layout_constraintStart_toEndOf="@id/input_panel_exit_edit_mode"
@@ -123,13 +122,13 @@
     <org.thoughtcrime.securesms.components.emoji.EmojiToggle
         android:id="@+id/emoji_toggle"
         android:layout_width="wrap_content"
-        android:layout_height="@dimen/conversation_compose_height"
+        android:layout_height="@dimen/glass_compose_height"
         android:layout_gravity="bottom"
         android:background="@null"
         android:contentDescription="@string/conversation_activity__emoji_toggle_description"
         android:foreground="?attr/selectableItemBackgroundBorderless"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="10dp"
         app:layout_constraintBottom_toBottomOf="@id/compose_bubble"
         app:layout_constraintStart_toStartOf="@id/compose_bubble"
         app:layout_constraintTop_toBottomOf="@id/compose_bubble_top_elements"
@@ -152,10 +151,10 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:layout_gravity="center_vertical"
-            android:minHeight="@dimen/conversation_compose_height"
+            android:minHeight="@dimen/glass_compose_height"
             android:nextFocusRight="@+id/send_button"
             android:nextFocusForward="@+id/send_button"
-            android:paddingVertical="8dp"
+            android:paddingVertical="12dp"
             tools:hint="Send TextSecure message">
 
             <requestFocus />
@@ -168,47 +167,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         app:barrierDirection="start"
-        app:constraint_referenced_ids="quick_attachment_toggle,inline_attachment_container" />
-
-    <org.thoughtcrime.securesms.components.HidingLinearLayout
-        android:id="@+id/quick_attachment_toggle"
-        android:layout_width="wrap_content"
-        android:layout_height="0dp"
-        android:layout_gravity="right|end"
-        android:clipChildren="false"
-        android:clipToPadding="false"
-        app:layout_constraintBottom_toBottomOf="@id/compose_bubble"
-        app:layout_constraintEnd_toEndOf="@id/compose_bubble"
-        app:layout_constraintTop_toBottomOf="@id/compose_bubble_top_elements">
-
-        <ImageButton
-            android:id="@+id/quick_camera_toggle"
-            android:layout_width="24dp"
-            android:layout_height="match_parent"
-            android:layout_gravity="center_vertical"
-            android:layout_marginEnd="16dp"
-            android:background="@null"
-            android:contentDescription="@string/conversation_activity__quick_attachment_drawer_toggle_camera_description"
-            android:foreground="?selectableItemBackgroundBorderless"
-            android:scaleType="fitCenter"
-            app:srcCompat="@drawable/symbol_camera_24"
-            app:tint="@color/signal_colorOnSurfaceVariant" />
-
-        <org.thoughtcrime.securesms.components.MicrophoneRecorderView
-            android:id="@+id/recorder_view"
-            android:layout_width="24dp"
-            android:layout_height="match_parent"
-            android:layout_gravity="center_vertical"
-            android:layout_marginEnd="12dp"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            tools:visibility="gone">
-
-            <include layout="@layout/microphone_recorder_view" />
-
-        </org.thoughtcrime.securesms.components.MicrophoneRecorderView>
-
-    </org.thoughtcrime.securesms.components.HidingLinearLayout>
+        app:constraint_referenced_ids="inline_attachment_container" />
 
     <org.thoughtcrime.securesms.components.HidingLinearLayout
         android:id="@+id/inline_attachment_container"
@@ -222,15 +181,15 @@
 
         <ImageButton
             android:id="@+id/inline_attachment_button"
-            android:layout_width="24dp"
-            android:layout_height="@dimen/conversation_compose_height"
+            android:layout_width="48dp"
+            android:layout_height="@dimen/glass_compose_height"
             android:layout_gravity="bottom"
-            android:layout_marginEnd="12dp"
+            android:layout_marginEnd="2dp"
             android:background="?selectableItemBackgroundBorderless"
             android:contentDescription="@string/ConversationActivity_add_attachment"
-            android:scaleType="fitCenter"
+            android:scaleType="center"
             app:srcCompat="@drawable/symbol_plus_24"
-            app:tint="@color/signal_colorOnSurface" />
+            app:tint="@color/glass_ink" />
 
     </org.thoughtcrime.securesms.components.HidingLinearLayout>
 
@@ -249,61 +208,74 @@
         android:inflatedId="@+id/voice_note_draft_view"
         android:layout="@layout/conversation_input_voice_note_draft_view"
         android:layout_width="0dp"
-        android:layout_height="@dimen/conversation_compose_height"
+        android:layout_height="@dimen/glass_compose_height"
         app:layout_constraintBottom_toBottomOf="@id/compose_bubble"
         app:layout_constraintEnd_toEndOf="@id/compose_bubble"
         app:layout_constraintStart_toStartOf="@id/compose_bubble"
         app:layout_constraintTop_toBottomOf="@id/compose_bubble_top_elements" />
 
-    <org.thoughtcrime.securesms.components.AnimatingToggle
-        android:id="@+id/button_toggle"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:layout_gravity="bottom"
-        android:layout_marginTop="2dp"
-        android:layout_marginEnd="14dp"
-        android:layout_marginBottom="2dp"
-        android:background="@drawable/circle_tintable"
+    <!-- The microphone sits in the same place as the send button, which takes over once there is something to send -->
+    <org.thoughtcrime.securesms.components.HidingLinearLayout
+        android:id="@+id/quick_attachment_toggle"
+        android:layout_width="@dimen/glass_compose_height"
+        android:layout_height="@dimen/glass_compose_height"
+        android:layout_marginEnd="12dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         app:layout_constraintBottom_toBottomOf="@id/compose_bubble"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <ImageButton
-            android:id="@+id/attach_button"
+        <org.thoughtcrime.securesms.components.MicrophoneRecorderView
+            android:id="@+id/recorder_view"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_gravity="center"
-            android:background="@drawable/circle_touch_highlight_background"
-            android:contentDescription="@string/ConversationActivity_add_attachment"
-            android:nextFocusLeft="@+id/embedded_text_editor"
-            android:padding="9dp"
-            android:scaleType="fitCenter"
-            app:srcCompat="@drawable/symbol_plus_24"
-            app:tint="@color/conversation_send_button_tint" />
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            tools:visibility="gone">
+
+            <include layout="@layout/microphone_recorder_view" />
+
+        </org.thoughtcrime.securesms.components.MicrophoneRecorderView>
+
+    </org.thoughtcrime.securesms.components.HidingLinearLayout>
+
+    <org.thoughtcrime.securesms.components.AnimatingToggle
+        android:id="@+id/button_toggle"
+        android:layout_width="@dimen/glass_compose_height"
+        android:layout_height="@dimen/glass_compose_height"
+        android:layout_gravity="bottom"
+        android:layout_marginEnd="12dp"
+        app:layout_constraintBottom_toBottomOf="@id/compose_bubble"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <!-- Shown while there is nothing to send, so that the microphone below can be seen and touched -->
+        <Space
+            android:id="@+id/no_button"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
 
         <ImageButton
             android:id="@+id/send_edit_button"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:layout_gravity="center"
-            android:background="@drawable/circle_touch_highlight_background"
+            android:background="@drawable/glass_solid_button"
             android:contentDescription="@string/ConversationActivity_send_edit"
             android:nextFocusLeft="@+id/embedded_text_editor"
-            android:padding="9dp"
-            android:scaleType="fitCenter"
+            android:scaleType="center"
             app:srcCompat="@drawable/symbol_check_24"
-            app:tint="@color/conversation_send_button_tint" />
+            app:tint="@color/glass_on_solid" />
 
         <org.thoughtcrime.securesms.components.SendButton
             android:id="@+id/send_button"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@drawable/circle_touch_highlight_background"
+            android:background="@drawable/glass_solid_button"
             android:contentDescription="@string/conversation_activity__send"
             android:nextFocusLeft="@+id/embedded_text_editor"
-            android:padding="9dp"
-            android:scaleType="fitCenter"
-            app:srcCompat="@drawable/ic_send_unlock_24"
-            app:tint="@color/conversation_send_button_tint" />
+            android:scaleType="center"
+            app:srcCompat="@drawable/glass_send_24"
+            app:tint="@color/glass_on_solid" />
 
     </org.thoughtcrime.securesms.components.AnimatingToggle>
 

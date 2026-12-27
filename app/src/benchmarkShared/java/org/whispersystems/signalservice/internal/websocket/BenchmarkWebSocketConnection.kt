@@ -174,6 +174,11 @@ class BenchmarkWebSocketConnection : WebSocketConnection {
     throw IOException("fake timeout")
   }
 
+  /** Fork: a failed connection instead of the default crash, so that the demo can be used to send things. */
+  override suspend fun <T> runWithChatConnection(callback: (org.signal.libsignal.net.ChatConnection) -> T): T {
+    throw IOException("fake timeout")
+  }
+
   override fun sendKeepAlive() = Unit
 
   fun addQueueEmptyMessage() {

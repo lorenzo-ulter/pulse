@@ -47,7 +47,7 @@
         android:background="?selectableItemBackgroundBorderless"
         android:padding="8dp"
         android:src="@drawable/symbol_chevron_up_24"
-        android:tint="@color/core_ultramarine"
+        android:tint="@color/glass_ink"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@+id/conversation_search_down"
         app:layout_constraintTop_toTopOf="parent" />
@@ -62,7 +62,7 @@
         android:background="?selectableItemBackgroundBorderless"
         android:padding="8dp"
         android:src="@drawable/symbol_chevron_down_24"
-        android:tint="@color/core_ultramarine"
+        android:tint="@color/glass_ink"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent" />

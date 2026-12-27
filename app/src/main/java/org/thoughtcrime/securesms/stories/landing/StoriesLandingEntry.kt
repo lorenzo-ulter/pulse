@@ -7,12 +7,10 @@ package org.thoughtcrime.securesms.stories.landing
 
 import android.view.View
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,7 +66,7 @@ fun StoriesLandingEntry(modifier: Modifier = Modifier) {
   val mainToolbarViewModel: MainToolbarViewModel = viewModel(viewModelStoreOwner = activity)
 
   val state by viewModel.state.collectAsStateWithLifecycle()
-  val listState = rememberLazyListState()
+  val listState = rememberLazyGridState()
   val view = LocalView.current
   val scope = rememberCoroutineScope()
   val storyHiddenMessage = stringResource(R.string.StoriesLandingFragment__story_hidden)
@@ -103,9 +101,7 @@ fun StoriesLandingEntry(modifier: Modifier = Modifier) {
   ScrollToTopOnTabReselect(listState, mainNavigationViewModel)
 
   Column(
-    modifier = modifier
-      .fillMaxSize()
-      .background(MaterialTheme.colorScheme.background)
+    modifier = modifier.fillMaxSize()
   ) {
     bannerManager.Banner()
 
@@ -118,7 +114,7 @@ fun StoriesLandingEntry(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ScrollToTopOnTabReselect(listState: LazyListState, mainNavigationViewModel: MainNavigationViewModel) {
+private fun ScrollToTopOnTabReselect(listState: LazyGridState, mainNavigationViewModel: MainNavigationViewModel) {
   LaunchedEffect(listState, mainNavigationViewModel) {
     mainNavigationViewModel.tabClickEventsObservable
       .asFlow()

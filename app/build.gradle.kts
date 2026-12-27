@@ -3,6 +3,7 @@
 import com.android.build.api.artifact.ArtifactTransformationRequest
 import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.HasAndroidTest
+import com.android.build.api.variant.ResValue
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
@@ -45,6 +46,11 @@ val debugKeystorePropertiesProvider: Provider<Properties> = providers.of(Propert
   parameters.file.set(rootProject.layout.projectDirectory.file("keystore.debug.properties"))
 }
 
+// Fork only: the signing key of the Pulse build lives outside the repository.
+val pulseSigningProvider: Provider<Properties> = providers.of(PropertiesFileValueSource::class.java) {
+  parameters.file.set(rootProject.layout.projectDirectory.file("../pulse-signing/pulse.properties"))
+}
+
 val languagesProvider: Provider<List<String>> = providers.of(LanguageListValueSource::class.java) {
   parameters.resDir.set(layout.projectDirectory.dir("src/main/res"))
 }
@@ -79,7 +85,9 @@ val selectableVariants = listOf(
   "playProdMocked",
   "playProdNonMinifiedMocked",
   "playProdBenchmark",
+  "playProdGlassBenchmark",
   "playProdRelease",
+  "playProdPulse",
   "playStagingDebug",
   "playStagingCanary",
   "playStagingSpinner",
@@ -108,6 +116,9 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile::class.java).conf
   }
   if (!isTestTask && (name.contains("Mocked") || name.contains("Benchmark"))) {
     source("$projectDir/src/benchmarkShared/java")
+  }
+  if (!isTestTask && name.contains("GlassBenchmark")) {
+    source("$projectDir/src/benchmark/java")
   }
   if (isTestTask && name.contains("AndroidTest")) {
     source("$projectDir/src/benchmarkShared/java")
@@ -182,6 +193,15 @@ android {
     }
   }
 
+  pulseSigningProvider.orNull?.takeIf { it.isNotEmpty() }?.let { properties ->
+    signingConfigs.create("pulse") {
+      storeFile = file("${project.rootDir}/../pulse-signing/${properties.getProperty("storeFile")}")
+      storePassword = properties.getProperty("storePassword")
+      keyAlias = properties.getProperty("keyAlias")
+      keyPassword = properties.getProperty("keyPassword")
+    }
+  }
+
   testOptions {
     execution = "ANDROIDX_TEST_ORCHESTRATOR"
 
@@ -247,6 +267,7 @@ android {
     buildConfig = true
     viewBinding = true
     compose = true
+    resValues = true
   }
 
   defaultConfig {
@@ -421,6 +442,26 @@ android {
       manifestPlaceholders["applicationClass"] = "org.thoughtcrime.securesms.BenchmarkApplicationContext"
     }
 
+    // Fork only: the benchmark build (made-up chats, network blocked) without minification, to look at the design.
+    create("glassBenchmark") {
+      initWith(getByName("benchmark"))
+      // Android runs debuggable apps much slower.
+      isDebuggable = false
+      isMinifyEnabled = false
+      matchingFallbacks += "debug"
+      applicationIdSuffix = ".glassdemo"
+    }
+
+    // Fork only: the real app, installed next to the official Signal.
+    create("pulse") {
+      initWith(getByName("release"))
+      isDefault = false
+      matchingFallbacks += "release"
+      applicationIdSuffix = ".pulse"
+      signingConfig = signingConfigs.findByName("pulse")
+      buildConfigField("String", "BUILD_VARIANT_TYPE", "\"Pulse\"")
+    }
+
     create("mocked") {
       initWith(getByName("debug"))
       isDefault = false
@@ -551,6 +592,12 @@ android {
       java.directories += "$projectDir/src/benchmarkShared/java"
       manifest.srcFile("$projectDir/src/benchmarkShared/AndroidManifest.xml")
     }
+
+    getByName("glassBenchmark") {
+      java.directories += "$projectDir/src/benchmarkShared/java"
+      java.directories += "$projectDir/src/benchmark/java"
+      manifest.srcFile("$projectDir/src/benchmarkShared/AndroidManifest.xml")
+    }
   }
 }
 
@@ -571,8 +618,18 @@ androidComponents {
       transformationRequest.set(renameRequest)
     }
 
+    // Fork only: the contacts integration carries the application id, so it does not mix with an official Signal on the same phone.
+    mapOf(
+      "contact_account_type" to "%s",
+      "contact_message_mimetype" to "vnd.android.cursor.item/vnd.%s.contact",
+      "contact_call_mimetype" to "vnd.android.cursor.item/vnd.%s.call",
+      "contact_video_call_mimetype" to "vnd.android.cursor.item/vnd.%s.videocall"
+    ).forEach { (name, value) ->
+      variant.resValues.put(variant.makeResValueKey("string", name), variant.applicationId.map { ResValue(value.format(it)) })
+    }
+
     // Include the test-only library on non-release builds.
-    if (variant.buildType == "release") {
+    if (variant.buildType == "release" || variant.buildType == "pulse") {
       variant.packaging.jniLibs.excludes.add("**/libsignal_jni_testing.so")
       variant.androidResources.ignoreAssetsPatterns.add("libsignal-testing.md")
     }
@@ -932,7 +989,8 @@ tasks.withType<Test>().configureEach {
 
 fun getLastCommitTimestamp(): String {
   return providers.exec {
-    commandLine("git", "log", "-1", "--pretty=format:%ct")
+    // Fork only: the date of the Signal version underneath, so our own commits do not push back the 60-day expiry.
+    commandLine("git", "log", "-1", "--pretty=format:%ct", "v$canonicalVersionName")
   }.standardOutput.asText.get() + "000"
 }
 

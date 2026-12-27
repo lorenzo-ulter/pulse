@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork only: dark colors of the glass look -->
+<resources>
+    <color name="glass_chip">#1FFFFFFF</color>
+
+    <color name="glass_ink">#FFF3F3F3</color>
+    <color name="glass_dim">#FFB4B4B4</color>
+
+    <color name="glass_pane">#8C2E2E2E</color>
+    <color name="glass_pane_chat">#BD222222</color>
+    <color name="glass_pane_no_blur">#F22E2E2E</color>
+    <color name="glass_line">#1AFFFFFF</color>
+    <color name="glass_selected">#24FFFFFF</color>
+
+    <color name="glass_solid">#FFF3F3F3</color>
+    <color name="glass_on_solid">#FF111111</color>
+
+    <color name="glass_bubble">#9E424242</color>
+</resources>

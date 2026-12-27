@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
 import org.thoughtcrime.securesms.avatar.Avatars
+import org.thoughtcrime.securesms.glass.GlassStyle
 import org.signal.core.ui.R as CoreUiR
 
 class AvatarColorPair private constructor(
@@ -23,8 +24,8 @@ class AvatarColorPair private constructor(
           backgroundColor = ContextCompat.getColor(context, CoreUiR.color.signal_colorSurfaceVariant)
         )
         else -> AvatarColorPair(
-          foregroundColor = Avatars.getForegroundColor(avatarColor).colorInt,
-          backgroundColor = avatarColor.colorInt()
+          foregroundColor = if (GlassStyle.usesMutedAvatars(context)) GlassStyle.AVATAR_INK else Avatars.getForegroundColor(avatarColor).colorInt,
+          backgroundColor = if (GlassStyle.usesMutedAvatars(context)) GlassStyle.mutedAvatarColor(Avatars.getForegroundColor(avatarColor).colorInt) else avatarColor.colorInt()
         )
       }
     }

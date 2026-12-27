@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.tooling.preview.Preview
@@ -23,7 +22,7 @@ import org.signal.core.ui.compose.ProvideIncognitoKeyboard
  * Headings and labels hyphenate a word too long for its line, rather than breaking it at an arbitrary letter. This also
  * lets lines break at a hyphen already in the text, which they otherwise don't. Body text is left alone.
  */
-private val typography = Typography().run {
+private val typography = Typography().withFontFamily(GlassSans).run {
   copy(
     displayLarge = displayLarge.copy(hyphens = Hyphens.Auto),
     displayMedium = displayMedium.copy(hyphens = Hyphens.Auto),
@@ -51,7 +50,6 @@ private val typography = Typography().run {
       fontSize = 18.sp,
       lineHeight = 24.sp,
       letterSpacing = 0.0125.sp,
-      fontFamily = FontFamily.SansSerif,
       fontStyle = FontStyle.Normal,
       hyphens = Hyphens.Auto
     ),
@@ -156,12 +154,12 @@ private val darkExtendedColors = ExtendedColors(
   neutralFill = Color(0x33FFFFFF),
   colorOnCustom = Color(0xFFFFFFFF),
   colorOnCustomVariant = Color(0x18FFFFFF),
-  colorSecondaryContainer1 = Color(0xFF585C6D),
-  colorSurface1 = Color(0xFF23242A),
-  colorSurface2 = Color(0xFF272A31),
-  colorSurface3 = Color(0xFF2C2F37),
-  colorSurface4 = Color(0xFF2E3039),
-  colorSurface5 = Color(0xFF31343E),
+  colorSecondaryContainer1 = Color(0xFF5C5C5C),
+  colorSurface1 = Color(0xFF242424),
+  colorSurface2 = Color(0xFF2A2A2A),
+  colorSurface3 = Color(0xFF2F2F2F),
+  colorSurface4 = Color(0xFF313131),
+  colorSurface5 = Color(0xFF353535),
   colorSurfaceVariantFill = Color(0x33FFFFFF),
   colorTransparent1 = Color(0x0AFFFFFF),
   colorTransparent2 = Color(0x1FFFFFFF),
@@ -183,26 +181,27 @@ private val darkExtendedColors = ExtendedColors(
   colorAlertDisabled = Color(0x80F44336)
 )
 
+/** Fork: neutral greys in place of Signal's blue ones. Keep in step with material3_colors_dark.xml. */
 private val darkColorScheme = darkColorScheme(
-  primary = Color(0xFFB6C5FA),
-  primaryContainer = Color(0xFF464B5C),
-  secondary = Color(0xFFC1C6DD),
-  secondaryContainer = Color(0xFF414659),
-  surface = Color(0xFF1B1C1F),
-  surfaceContainerLow = Color(0xFF23242A),
-  surfaceContainerHighest = Color(0xFF303133),
-  surfaceVariant = Color(0xFF303133),
-  background = Color(0xFF1B1C1F),
+  primary = Color(0xFFE6E6E6),
+  primaryContainer = Color(0xFF4A4A4A),
+  secondary = Color(0xFFCFCFCF),
+  secondaryContainer = Color(0xFF454545),
+  surface = Color(0xFF1B1B1B),
+  surfaceContainerLow = Color(0xFF242424),
+  surfaceContainerHighest = Color(0xFF303030),
+  surfaceVariant = Color(0xFF303030),
+  background = Color(0xFF1B1B1B),
   error = Color(0xFFFFB4A9),
   errorContainer = Color(0xFF930006),
-  onPrimary = Color(0xFF1E2438),
-  onPrimaryContainer = Color(0xFFDBE1FC),
-  onSecondary = Color(0xFF2A3042),
-  onSecondaryContainer = Color(0xFFDCE1F9),
-  onSurface = Color(0xFFE2E1E5),
-  onSurfaceVariant = Color(0xFFBEBFC5),
-  onBackground = Color(0xFFE2E1E5),
-  outline = Color(0xFF5C5E65)
+  onPrimary = Color(0xFF1A1A1A),
+  onPrimaryContainer = Color(0xFFF0F0F0),
+  onSecondary = Color(0xFF2C2C2C),
+  onSecondaryContainer = Color(0xFFECECEC),
+  onSurface = Color(0xFFE4E4E4),
+  onSurfaceVariant = Color(0xFFBDBDBD),
+  onBackground = Color(0xFFE4E4E4),
+  outline = Color(0xFF5E5E5E)
 )
 
 private val lightSnackbarColors = SnackbarColors(

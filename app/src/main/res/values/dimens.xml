@@ -29,23 +29,23 @@
     <dimen name="album_5_cell_size_big">104dp</dimen>
     <dimen name="album_5_cell_size_small">69dp</dimen>
 
-    <dimen name="message_corner_radius">18dp</dimen>
-    <dimen name="message_corner_collapse_radius">4dp</dimen>
+    <dimen name="message_corner_radius">22dp</dimen>
+    <dimen name="message_corner_collapse_radius">18dp</dimen>
     <dimen name="message_bubble_corner_radius">2dp</dimen>
     <dimen name="message_bubble_shadow_distance">1.5dp</dimen>
-    <dimen name="message_bubble_horizontal_padding">12dp</dimen>
+    <dimen name="message_bubble_horizontal_padding">14dp</dimen>
     <dimen name="shared_contact_action_button_spacing">12dp</dimen>
     <dimen name="shared_contact_action_button_stacked_spacing">8dp</dimen>
-    <dimen name="message_bubble_top_padding">7dp</dimen>
+    <dimen name="message_bubble_top_padding">9dp</dimen>
     <dimen name="message_bubble_top_image_margin">4dp</dimen>
     <dimen name="message_bubble_text_only_top_margin">4dp</dimen>
     <dimen name="message_bubble_top_padding_audio">12dp</dimen>
     <dimen name="message_bubble_collapsed_footer_padding">6dp</dimen>
     <dimen name="message_bubble_edge_margin">32dp</dimen>
-    <dimen name="message_bubble_bottom_padding">7dp</dimen>
-    <dimen name="message_bubble_footer_bottom_padding">5dp</dimen>
+    <dimen name="message_bubble_bottom_padding">9dp</dimen>
+    <dimen name="message_bubble_footer_bottom_padding">7dp</dimen>
     <dimen name="message_bubble_delivery_status_width">20dp</dimen>
-    <dimen name="message_bubble_collapsed_bottom_padding">7dp</dimen>
+    <dimen name="message_bubble_collapsed_bottom_padding">9dp</dimen>
     <dimen name="message_bubble_revealable_padding">12dp</dimen>
     <dimen name="media_bubble_remove_button_size">24dp</dimen>
     <dimen name="media_bubble_edit_button_size">24dp</dimen>
@@ -90,9 +90,9 @@
     <dimen name="conversation_item_reply_size">38dp</dimen>
     <dimen name="conversation_item_avatar_size">28dp</dimen>
 
-    <dimen name="quote_corner_radius_large">10dp</dimen>
-    <dimen name="quote_corner_radius_bottom">4dp</dimen>
-    <dimen name="quote_corner_radius_preview">18dp</dimen>
+    <dimen name="quote_corner_radius_large">14dp</dimen>
+    <dimen name="quote_corner_radius_bottom">14dp</dimen>
+    <dimen name="quote_corner_radius_preview">20dp</dimen>
     <dimen name="quote_thumb_size">60dp</dimen>
     <dimen name="quote_story_thumb_width">40dp</dimen>
     <dimen name="quote_story_emoji_margin">24dp</dimen>
