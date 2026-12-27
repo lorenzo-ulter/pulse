@@ -2,6 +2,7 @@ package org.thoughtcrime.securesms.customtheme
 
 import android.app.Activity
 import android.app.Application
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
@@ -24,11 +25,12 @@ import org.thoughtcrime.securesms.keyvalue.SettingsValues
 import org.thoughtcrime.securesms.keyvalue.SignalStore
 import org.thoughtcrime.securesms.util.CachedInflater
 import org.thoughtcrime.securesms.util.DynamicTheme
+import org.thoughtcrime.securesms.util.SplashScreenUtil
 import java.io.FileOutputStream
 import java.lang.ref.WeakReference
 
 /**
- * Fork only: keeps the user's [CustomTheme] and puts it to use in the whole app.
+ * Fork only: keeps the user's [ThemeSettings] and puts it to use in the whole app.
  *
  * Android 11 and up can lay a table with other values over the resources of an app that is running. That reaches every
  * layout, drawable and theme that names a color, without a change to any of them. The colors that Compose has in code
@@ -40,10 +42,9 @@ object CustomThemes {
   private val TAG = Log.tag(CustomThemes::class.java)
 
   private const val PREFERENCES = "custom_theme"
-  private const val BACKGROUND = "background"
-  private const val ACCENT = "accent"
-  private const val SENT_BUBBLE = "sent_bubble"
-  private const val RECEIVED_BUBBLE = "received_bubble"
+  private const val THEME = "theme"
+  private const val OWN_THEMES = "own_themes"
+  private const val SENT_BUBBLE_FROM_SIGNAL = "sent_bubble_from_signal"
 
   /** The light/dark setting from before a background needed the other one, and the setting it was changed to. */
   private const val PREVIOUS_MODE = "previous_mode"
@@ -52,9 +53,20 @@ object CustomThemes {
   val isSupported: Boolean
     get() = Build.VERSION.SDK_INT >= 30
 
+  /** What was chosen. Its mode is not kept up to date, see [settings]. */
   @Volatile
-  var current = CustomTheme()
-    private set
+  private var chosen = ThemeSettings()
+
+  /** The system's colors, null where Android has none. */
+  @Volatile
+  private var material: ThemePreset? = null
+
+  /** The colors that are on now, for light or dark, whichever the app is in. */
+  val current: CustomTheme
+    get() = if (chosen.id == ThemePreset.PULSE.id) ThemePreset.PULSE.colors(dark = true) else colors(chosen, isDark(SignalStore.settings.theme))
+
+  val settings: ThemeSettings
+    get() = chosen.copy(mode = ownMode())
 
   private lateinit var application: Application
   private lateinit var preferences: SharedPreferences
@@ -72,37 +84,51 @@ object CustomThemes {
     preferences = application.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     lightDefaults = application.resourcesFor(Configuration.UI_MODE_NIGHT_NO)
     darkDefaults = application.resourcesFor(Configuration.UI_MODE_NIGHT_YES)
-    current = CustomTheme(
-      background = preferences.color(BACKGROUND),
-      accent = preferences.color(ACCENT),
-      sentBubble = preferences.color(SENT_BUBBLE),
-      receivedBubble = preferences.color(RECEIVED_BUBBLE)
+    chosen = ThemeSettings(
+      id = preferences.getString(THEME, null) ?: ThemePreset.PULSE.id,
+      own = preferences.getString(OWN_THEMES, null).orEmpty().split(';').mapNotNull { OwnTheme.parse(it) },
+      isSentBubbleFromSignal = preferences.getBoolean(SENT_BUBBLE_FROM_SIGNAL, false)
     )
+    material = readMaterial()
 
     apply()
     application.registerActivityLifecycleCallbacks(ActivityObserver)
+    application.registerComponentCallbacks(ConfigurationObserver)
   }
 
   /** The app's own colors, whatever the current theme is. */
   fun defaults(dark: Boolean): Resources = if (dark) darkDefaults else lightDefaults
 
-  /** Makes [theme] the current one and shows it, by recreating the open screens. */
+  /** All themes to choose from, the user's own first. */
+  fun presets(settings: ThemeSettings): List<ThemePreset> {
+    return settings.own.map { it.toPreset() } + listOfNotNull(ThemePreset.PULSE, material) + ThemePreset.BUILT_IN
+  }
+
+  private fun preset(settings: ThemeSettings): ThemePreset = presets(settings).firstOrNull { it.id == settings.id } ?: ThemePreset.PULSE
+
+  /** The colors of the theme in use in [settings]. */
+  fun colors(settings: ThemeSettings, dark: Boolean): CustomTheme {
+    val colors = preset(settings).colors(dark)
+    return if (settings.isSentBubbleFromSignal) colors.copy(sentBubble = null) else colors
+  }
+
+  /** Makes [settings] the current ones and shows them, by recreating the open screens. */
   @MainThread
-  fun save(activity: AppCompatActivity, theme: CustomTheme) {
+  fun save(activity: AppCompatActivity, settings: ThemeSettings) {
     if (Build.VERSION.SDK_INT < 30) return
 
-    store(theme)
+    store(settings)
     apply()
-    updateMode(activity)
+    updateMode(activity, settings)
     CachedInflater.from(activity).clear()
     activities.mapNotNull { it.get() }.forEach { it.recreate() }
   }
 
   /** For when another color is picked in Signal's own chat color settings: the last choice counts. */
   fun clearSentBubble() {
-    if (current.sentBubble == null) return
+    if (chosen.id == ThemePreset.PULSE.id || chosen.isSentBubbleFromSignal) return
 
-    store(current.copy(sentBubble = null))
+    store(chosen.copy(isSentBubbleFromSignal = true))
     ThreadUtil.runOnMain { if (Build.VERSION.SDK_INT >= 30) apply() }
   }
 
@@ -114,21 +140,36 @@ object CustomThemes {
     return CustomTheme.readable(color, bubble, contrast = 4.5)
   }
 
-  private fun store(theme: CustomTheme) {
-    current = theme
+  private fun store(settings: ThemeSettings) {
+    chosen = settings
     preferences.edit {
-      putColor(BACKGROUND, theme.background)
-      putColor(ACCENT, theme.accent)
-      putColor(SENT_BUBBLE, theme.sentBubble)
-      putColor(RECEIVED_BUBBLE, theme.receivedBubble)
+      putString(THEME, settings.id)
+      putString(OWN_THEMES, settings.own.joinToString(";") { it.serialize() })
+      putBoolean(SENT_BUBBLE_FROM_SIGNAL, settings.isSentBubbleFromSignal)
+    }
+  }
+
+  private fun readMaterial(): ThemePreset? = if (Build.VERSION.SDK_INT >= 31) ThemePreset.material(application) else null
+
+  /** Takes over the system's colors if they have changed, usually because the wallpaper has. */
+  @MainThread
+  @RequiresApi(30)
+  private fun refreshMaterial() {
+    val new = readMaterial()
+    if (new == material) return
+
+    material = new
+    if (chosen.id == ThemePreset.MATERIAL_ID) {
+      apply()
+      CachedInflater.from(application).clear()
     }
   }
 
   @MainThread
   @RequiresApi(30)
   private fun apply() {
-    val light = current.colorOverrides(dark = false)
-    val dark = current.colorOverrides(dark = true)
+    val light = colors(chosen, dark = false).colorOverrides(dark = false)
+    val dark = colors(chosen, dark = true).colorOverrides(dark = true)
 
     // Without a theme nothing is laid over the app at all.
     if (loader != null || light.isNotEmpty() || dark.isNotEmpty()) {
@@ -160,18 +201,25 @@ object CustomThemes {
     }
   }
 
-  /** Whether the app will be dark with [theme], as in [updateMode]. */
-  fun isDarkWith(theme: CustomTheme): Boolean {
-    val mode = neededMode(theme) ?: ownMode()
-    return (if (mode == SettingsValues.Theme.SYSTEM) systemMode() else mode) == SettingsValues.Theme.DARK
+  /** Whether the app will be dark with [settings], as in [updateMode]. */
+  fun isDarkWith(settings: ThemeSettings): Boolean = isDark(forcedMode(settings) ?: settings.mode)
+
+  /** The mode that the theme in [settings] only comes in, or null if it follows the user's. */
+  fun forcedMode(settings: ThemeSettings): SettingsValues.Theme? {
+    val preset = preset(settings)
+    return when {
+      preset.light == null -> SettingsValues.Theme.DARK
+      preset.dark == null -> SettingsValues.Theme.LIGHT
+      else -> null
+    }
   }
 
-  /** Switches between light and dark if the background needs it, and back again when that is over. */
-  private fun updateMode(activity: AppCompatActivity) {
-    val own = ownMode()
-    val needed = neededMode(current)
-    val isEnough = needed == null || needed == own || (own == SettingsValues.Theme.SYSTEM && needed == systemMode())
-    val new = if (isEnough) own else needed
+  /** Switches between light and dark if the theme needs it, and back again when that is over. */
+  private fun updateMode(activity: AppCompatActivity, settings: ThemeSettings) {
+    val own = settings.mode
+    val forced = forcedMode(settings)
+    val isEnough = forced == null || forced == own
+    val new = if (isEnough) own else forced
 
     preferences.edit {
       putString(PREVIOUS_MODE, if (isEnough) null else own.name)
@@ -181,12 +229,8 @@ object CustomThemes {
     if (new != SignalStore.settings.theme) {
       SignalStore.settings.theme = new
       DynamicTheme.setDefaultDayNightMode(activity)
+      SplashScreenUtil.setSplashScreenThemeIfNecessary(activity, new)
     }
-  }
-
-  private fun neededMode(theme: CustomTheme): SettingsValues.Theme? {
-    val background = theme.background ?: return null
-    return if (CustomTheme.needsLightText(background)) SettingsValues.Theme.DARK else SettingsValues.Theme.LIGHT
   }
 
   /** The user's own light/dark setting: the one from before it was changed for a background, unless they changed it since. */
@@ -196,9 +240,10 @@ object CustomThemes {
     return if (previous != null && preferences.getString(FORCED_MODE, null) == setting.name) SettingsValues.Theme.valueOf(previous) else setting
   }
 
-  private fun systemMode(): SettingsValues.Theme {
-    val uiMode = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-    return if (uiMode == Configuration.UI_MODE_NIGHT_YES) SettingsValues.Theme.DARK else SettingsValues.Theme.LIGHT
+  private fun isDark(mode: SettingsValues.Theme): Boolean = when (mode) {
+    SettingsValues.Theme.DARK -> true
+    SettingsValues.Theme.LIGHT -> false
+    SettingsValues.Theme.SYSTEM -> Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
   }
 
   private fun Context.resourcesFor(nightMode: Int): Resources {
@@ -207,16 +252,20 @@ object CustomThemes {
     return createConfigurationContext(config).resources
   }
 
-  private fun SharedPreferences.color(key: String): Int? = if (contains(key)) getInt(key, 0) else null
+  private object ConfigurationObserver : ComponentCallbacks {
+    override fun onConfigurationChanged(newConfig: Configuration) {
+      if (Build.VERSION.SDK_INT >= 30) refreshMaterial()
+    }
 
-  private fun SharedPreferences.Editor.putColor(key: String, color: Int?) {
-    if (color != null) putInt(key, color) else remove(key)
+    @Deprecated("Deprecated in Java")
+    override fun onLowMemory() = Unit
   }
 
   private object ActivityObserver : Application.ActivityLifecycleCallbacks {
     /** Before the activity reads its theme, and so its first color. */
     @RequiresApi(30)
     override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
+      refreshMaterial()
       loader?.let { activity.resources.addLoaders(it) }
       activities.removeAll { it.get() == null }
       activities += WeakReference(activity)

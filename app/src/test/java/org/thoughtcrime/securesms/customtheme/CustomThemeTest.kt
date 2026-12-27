@@ -88,5 +88,56 @@ class CustomThemeTest {
     assertThat(colors[R.color.glass_bubble]).isNull()
   }
 
+  @Test
+  fun `the premade themes are readable, and are what they say they are`() {
+    for (preset in ThemePreset.BUILT_IN) {
+      for (dark in listOf(true, false)) {
+        val theme = (if (dark) preset.dark else preset.light) ?: continue
+        val label = "${preset.name}, ${if (dark) "dark" else "light"}"
+        val background = theme.background!!
+
+        assertThat(CustomTheme.needsLightText(background), label).isEqualTo(dark)
+        assertThat(ColorUtils.calculateContrast(theme.accent!!, background), "accent of $label").isGreaterThanOrEqualTo(3.0)
+        for (bubble in listOf(theme.sentBubble!!, theme.receivedBubble!!)) {
+          assertThat(ColorUtils.calculateContrast(CustomTheme.inkOn(bubble), bubble), "text of $label").isGreaterThanOrEqualTo(4.5)
+          assertThat(ColorUtils.calculateContrast(bubble, background), "bubble of $label").isGreaterThanOrEqualTo(1.1)
+        }
+      }
+    }
+    assertThat(ThemePreset.BUILT_IN.map { it.id }.distinct().size).isEqualTo(ThemePreset.BUILT_IN.size)
+  }
+
+  @Test
+  fun `AMOLED is really black, and only dark`() {
+    val amoled = ThemePreset.BUILT_IN.single { it.id == "amoled" }
+    assertThat(amoled.dark!!.background).isEqualTo(Color.BLACK)
+    assertThat(amoled.light).isNull()
+  }
+
+  @Test
+  fun `editing a premade theme makes a new one, and editing that changes it`() {
+    val red = CustomTheme(accent = Color.RED)
+    val blue = CustomTheme(accent = Color.BLUE)
+
+    val once = ThemeSettings(id = "nord").edit(red)
+    assertThat(once.own).isEqualTo(listOf(OwnTheme(1, red)))
+    assertThat(once.id).isEqualTo("own-1")
+
+    val twice = once.edit(blue)
+    assertThat(twice.own).isEqualTo(listOf(OwnTheme(1, blue)))
+
+    val another = twice.select("nord").edit(red)
+    assertThat(another.own).isEqualTo(listOf(OwnTheme(1, blue), OwnTheme(2, red)))
+    assertThat(another.delete()).isEqualTo(ThemeSettings(own = listOf(OwnTheme(1, blue))))
+  }
+
+  @Test
+  fun `an own theme survives being stored`() {
+    val theme = OwnTheme(3, CustomTheme(background = Color.BLACK, sentBubble = 0xFF2457C5.toInt()))
+    assertThat(OwnTheme.parse(theme.serialize())).isEqualTo(theme)
+    assertThat(OwnTheme.parse("")).isNull()
+    assertThat(OwnTheme.parse("nonsense")).isNull()
+  }
+
   private fun Int.hex() = "#%06X".format(this and 0xFFFFFF)
 }

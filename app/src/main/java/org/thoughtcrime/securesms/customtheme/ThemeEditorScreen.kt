@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +18,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,11 +54,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.signal.core.ui.compose.Dialogs
@@ -62,6 +70,7 @@ import org.signal.core.ui.compose.theme.GlassSans
 import org.signal.core.ui.compose.theme.SignalTheme
 import org.thoughtcrime.securesms.R
 import org.thoughtcrime.securesms.conversation.colors.ChatColorsPalette
+import org.thoughtcrime.securesms.keyvalue.SettingsValues
 import org.thoughtcrime.securesms.keyvalue.SignalStore
 import org.signal.core.ui.R as CoreUiR
 
@@ -91,8 +100,7 @@ private fun CustomTheme.with(part: Part, @ColorInt color: Int?): CustomTheme = w
 }
 
 /** What the app will look like with a theme that is not saved yet, all opaque. */
-private class Look(private val theme: CustomTheme) {
-  private val dark = CustomThemes.isDarkWith(theme)
+private class Look(val theme: CustomTheme, dark: Boolean) {
   private val overrides = theme.colorOverrides(dark)
   private val defaults = CustomThemes.defaults(dark)
 
@@ -120,20 +128,23 @@ private class Look(private val theme: CustomTheme) {
   }
 }
 
-/** Fork only: lets the user pick the colors of the app, with an example of a chat that shows them right away. */
+/** Fork only: lets the user pick a theme or make one, with an example of a chat that shows the colors right away. */
 @Composable
 fun ThemeEditorScreen(
-  saved: CustomTheme,
-  onSave: (CustomTheme) -> Unit,
+  saved: ThemeSettings,
+  onSave: (ThemeSettings) -> Unit,
   onClose: () -> Unit
 ) {
-  var theme by rememberSaveable { mutableStateOf(saved) }
+  var settings by rememberSaveable { mutableStateOf(saved) }
   var part by rememberSaveable { mutableStateOf(Part.BACKGROUND) }
   var isAskingToDiscard by rememberSaveable { mutableStateOf(false) }
 
-  val look = remember(theme) { Look(theme) }
-  val hasChanges = theme != saved
+  val dark = CustomThemes.isDarkWith(settings)
+  val theme = CustomThemes.colors(settings, dark)
+  val look = remember(theme, dark) { Look(theme, dark) }
+  val hasChanges = settings != saved
   val close = { if (hasChanges) isAskingToDiscard = true else onClose() }
+  val edit = { color: Int? -> settings = settings.edit(theme.with(part, color)) }
 
   BackHandler(enabled = hasChanges) { isAskingToDiscard = true }
 
@@ -145,7 +156,7 @@ fun ThemeEditorScreen(
     // The preview stays under the bar, so nothing ever scrolls below it.
     scrolledContainerColor = MaterialTheme.colorScheme.background,
     actions = {
-      TextButton(onClick = { onSave(theme) }, enabled = hasChanges) {
+      TextButton(onClick = { onSave(settings) }, enabled = hasChanges) {
         Text(text = "Save")
       }
     }
@@ -155,9 +166,8 @@ fun ThemeEditorScreen(
         .fillMaxSize()
         .padding(paddingValues)
         .imePadding()
-        .padding(horizontal = 16.dp)
     ) {
-      Preview(look)
+      Preview(look, modifier = Modifier.padding(horizontal = 16.dp))
 
       Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -166,43 +176,69 @@ fun ThemeEditorScreen(
           .verticalScroll(rememberScrollState())
           .padding(top = 16.dp, bottom = 32.dp)
       ) {
-        Parts(look = look, selected = part, onSelect = { part = it })
-
-        val color = look.get(part).toArgb()
-
-        ColorPicker(
-          color = color,
-          onColorChange = { theme = theme.with(part, it) }
+        Presets(
+          presets = CustomThemes.presets(settings),
+          selected = settings.id,
+          dark = dark,
+          onSelect = { settings = settings.select(it) }
         )
 
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-          modifier = Modifier.fillMaxWidth()
-        ) {
-          HexField(color = color, onColorChange = { theme = theme.with(part, it) })
+        Modes(
+          selected = settings.mode,
+          forced = CustomThemes.forcedMode(settings),
+          onSelect = { settings = settings.copy(mode = it) },
+          modifier = Modifier.padding(horizontal = 16.dp)
+        )
 
-          TextButton(onClick = { theme = theme.with(part, null) }, enabled = theme.get(part) != null) {
-            Text(text = "Use default")
+        Column(
+          verticalArrangement = Arrangement.spacedBy(16.dp),
+          modifier = Modifier.padding(horizontal = 16.dp)
+        ) {
+          Text(
+            text = "Colors",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+              .padding(top = 8.dp)
+              .semantics { heading() }
+          )
+
+          Parts(look = look, selected = part, onSelect = { part = it })
+
+          val color = look.get(part).toArgb()
+
+          ColorPicker(color = color, onColorChange = edit)
+
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            HexField(color = color, onColorChange = edit)
+
+            TextButton(onClick = { edit(null) }, enabled = theme.get(part) != null) {
+              Text(text = "Use default")
+            }
           }
-        }
 
-        Swatches(
-          colors = when (part) {
-            Part.BACKGROUND -> BACKGROUNDS
-            Part.ACCENT -> ACCENTS
-            Part.SENT_BUBBLE, Part.RECEIVED_BUBBLE -> BUBBLES
-          },
-          selected = color,
-          onSelect = { theme = theme.with(part, it) }
-        )
+          Swatches(
+            colors = when (part) {
+              Part.BACKGROUND -> BACKGROUNDS
+              Part.ACCENT -> ACCENTS
+              Part.SENT_BUBBLE, Part.RECEIVED_BUBBLE -> BUBBLES
+            },
+            selected = color,
+            onSelect = edit
+          )
 
-        TextButton(
-          onClick = { theme = CustomTheme() },
-          enabled = !theme.isDefault,
-          modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) {
-          Text(text = "Reset all colors")
+          if (settings.own.any { it.id == settings.id }) {
+            TextButton(
+              onClick = { settings = settings.delete() },
+              modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+              Text(text = "Delete this theme")
+            }
+          }
         }
       }
     }
@@ -211,7 +247,7 @@ fun ThemeEditorScreen(
   if (isAskingToDiscard) {
     Dialogs.SimpleAlertDialog(
       title = "Discard changes?",
-      body = "The new colors are not saved yet.",
+      body = "The new theme is not saved yet.",
       confirm = "Discard",
       dismiss = "Keep editing",
       onConfirm = onClose,
@@ -221,10 +257,13 @@ fun ThemeEditorScreen(
 }
 
 @Composable
-private fun Preview(look: Look) {
+private fun Preview(
+  look: Look,
+  modifier: Modifier = Modifier
+) {
   Column(
     verticalArrangement = Arrangement.spacedBy(8.dp),
-    modifier = Modifier
+    modifier = modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(24.dp))
       .background(look.background)
@@ -311,6 +350,158 @@ private fun Bubble(
   ) {
     Text(text = text, color = ink, fontFamily = GlassSans, fontSize = 15.sp, modifier = Modifier.weight(1f, fill = false))
     Text(text = time, color = dim, fontFamily = GlassSans, fontSize = 11.sp)
+  }
+}
+
+/** The user's light/dark setting. A theme that only comes in one of them decides it, until another theme is picked. */
+@Composable
+private fun Modes(
+  selected: SettingsValues.Theme,
+  forced: SettingsValues.Theme?,
+  onSelect: (SettingsValues.Theme) -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val shown = forced ?: selected
+
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
+        .padding(4.dp)
+    ) {
+      listOf(SettingsValues.Theme.SYSTEM to "System", SettingsValues.Theme.LIGHT to "Light", SettingsValues.Theme.DARK to "Dark").forEach { (mode, label) ->
+        val isSelected = mode == shown
+        val color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+
+        Text(
+          text = label,
+          color = if (forced == null || isSelected) color else color.copy(alpha = 0.4f),
+          style = MaterialTheme.typography.labelLarge,
+          textAlign = TextAlign.Center,
+          modifier = Modifier
+            .weight(1f)
+            .clip(CircleShape)
+            .background(if (isSelected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+            .selectable(selected = isSelected, enabled = forced == null, role = Role.RadioButton, onClick = { onSelect(mode) })
+            .padding(vertical = 10.dp)
+        )
+      }
+    }
+
+    if (forced != null) {
+      Text(
+        text = if (forced == SettingsValues.Theme.DARK) "This theme is always dark." else "This theme is always light.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp)
+      )
+    }
+  }
+}
+
+/** The themes to choose from, each a small drawing of a chat in its own colors. */
+@Composable
+private fun Presets(
+  presets: List<ThemePreset>,
+  selected: String,
+  dark: Boolean,
+  onSelect: (String) -> Unit
+) {
+  val index = presets.indexOfFirst { it.id == selected }.coerceAtLeast(0)
+  val listState = rememberLazyListState(initialFirstVisibleItemIndex = index)
+
+  LaunchedEffect(selected) {
+    // Only for a theme that is not there to be seen, such as one that was just made.
+    if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.animateScrollToItem(index)
+  }
+
+  LazyRow(
+    state = listState,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(horizontal = 16.dp),
+    modifier = Modifier.fillMaxWidth()
+  ) {
+    items(items = presets, key = { it.id }) { preset ->
+      PresetCard(preset = preset, isSelected = preset.id == selected, dark = dark, onClick = { onSelect(preset.id) })
+    }
+  }
+}
+
+@Composable
+private fun PresetCard(
+  preset: ThemePreset,
+  isSelected: Boolean,
+  dark: Boolean,
+  onClick: () -> Unit
+) {
+  // A theme that only comes in the other mode is shown in that one.
+  val isDark = if (dark) preset.dark != null else preset.light == null
+  val look = remember(preset, isDark) { Look(preset.colors(isDark), isDark) }
+
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+    modifier = Modifier
+      .width(92.dp)
+      .clip(RoundedCornerShape(20.dp))
+      .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+      .padding(bottom = 4.dp)
+  ) {
+    Column(
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .border(2.dp, if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent, RoundedCornerShape(20.dp))
+        .padding(4.dp)
+        .clip(RoundedCornerShape(16.dp))
+        .background(look.background)
+        .border(1.dp, look.line, RoundedCornerShape(16.dp))
+        .padding(8.dp)
+    ) {
+      Box(
+        Modifier
+          .size(width = 44.dp, height = 18.dp)
+          .background(look.received, CircleShape)
+      )
+      Box(
+        Modifier
+          .align(Alignment.End)
+          .size(width = 50.dp, height = 18.dp)
+          .background(look.sent, CircleShape)
+      )
+      Box(
+        Modifier
+          .size(width = 32.dp, height = 18.dp)
+          .background(look.received, CircleShape)
+      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.padding(top = 4.dp)
+      ) {
+        Box(
+          Modifier
+            .weight(1f)
+            .height(18.dp)
+            .background(look.pane, CircleShape)
+            .border(1.dp, look.line, CircleShape)
+        )
+        Box(
+          Modifier
+            .size(18.dp)
+            .background(look.accent, CircleShape)
+        )
+      }
+    }
+
+    Text(
+      text = preset.name,
+      style = MaterialTheme.typography.labelMedium,
+      color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis
+    )
   }
 }
 

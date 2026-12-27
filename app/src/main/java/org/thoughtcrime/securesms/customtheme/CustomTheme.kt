@@ -10,7 +10,7 @@ import org.thoughtcrime.securesms.R
 import org.signal.core.ui.R as CoreUiR
 
 /**
- * Fork only: the colors picked in the theme editor, all opaque. Null means the app's own color.
+ * Fork only: the colors of a theme, all opaque. Null means the app's own color.
  *
  * A background belongs to the theme it is readable in: a dark one to the dark theme, a light one to the light theme.
  * The rest goes for both.
@@ -22,9 +22,6 @@ data class CustomTheme(
   @param:ColorInt val sentBubble: Int? = null,
   @param:ColorInt val receivedBubble: Int? = null
 ) : Parcelable {
-
-  val isDefault: Boolean
-    get() = this == CustomTheme()
 
   /** The value of every color resource that this theme changes, in the dark or in the light theme. */
   fun colorOverrides(dark: Boolean): Map<Int, Int> {

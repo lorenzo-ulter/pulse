@@ -19,7 +19,7 @@ class ThemeEditorActivity : PassphraseRequiredActivity() {
     setContent {
       SignalTheme {
         ThemeEditorScreen(
-          saved = CustomThemes.current,
+          saved = CustomThemes.settings,
           onSave = { CustomThemes.save(this, it) },
           onClose = { finish() }
         )

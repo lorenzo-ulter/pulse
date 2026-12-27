@@ -46,6 +46,11 @@ class AppearanceSettingsViewModel(
   val state: StateFlow<AppearanceSettingsState> = _state.asStateFlow()
   val actions: Flow<AppearanceSettingsAction> = _actions.receiveAsFlow()
 
+  /** Fork: the theme editor can change the theme while this screen waits behind it. */
+  fun refreshTheme() {
+    _state.update { it.copy(theme = AppearanceSettingsRepository.getTheme()) }
+  }
+
   override suspend fun processEvent(event: AppearanceSettingsEvent) {
     when (event) {
       AppearanceSettingsEvent.NavigateBackClicked -> parentEventEmitter.navigateBack()

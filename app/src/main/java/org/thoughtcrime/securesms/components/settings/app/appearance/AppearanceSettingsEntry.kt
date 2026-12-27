@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.signal.appsettings.appearance.AppearanceSettingsAction
@@ -42,6 +43,11 @@ fun AppearanceSettingsEntry(
     if (result.resultCode != Activity.RESULT_OK) {
       viewModel.onEvent(AppearanceSettingsEvent.LanguageDownloadConfirmationDeclined)
     }
+  }
+
+  LifecycleResumeEffect(viewModel) {
+    viewModel.refreshTheme()
+    onPauseOrDispose {}
   }
 
   CollectActions(viewModel.actions) { action ->
