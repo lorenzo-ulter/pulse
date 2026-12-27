@@ -3,6 +3,7 @@ package org.thoughtcrime.securesms.glass
 import android.app.Activity
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -93,7 +94,15 @@ object WallpaperGlass {
     val scrim = color("shade_panel_scrim") ?: return null
     val below = color("shade_panel_bg") ?: return null
     val above = color("shade_panel_fg") ?: return null
-    return ColorUtils.compositeColors(above, ColorUtils.compositeColors(below, scrim))
+    return ColorUtils.compositeColors(above, ColorUtils.compositeColors(below, scrim)).toGrey()
+  }
+
+  /** Same lightness and alpha without the hue: some phones (ColorOS) tint their panels blue even over a grey wallpaper. */
+  @ColorInt
+  private fun Int.toGrey(): Int {
+    val lab = DoubleArray(3)
+    ColorUtils.colorToLAB(this, lab)
+    return ColorUtils.setAlphaComponent(ColorUtils.LABToColor(lab[0], 0.0, 0.0), Color.alpha(this))
   }
 
   @ColorInt
