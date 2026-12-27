@@ -37,7 +37,7 @@ val currentHotfixVersion = 0
 val maxHotfixVersions = 100
 
 // Fork only: goes up with every Pulse release, and back to 1 when the Signal version above does. It is the end of the version code.
-val pulseRevision = 2
+val pulseRevision = 3
 val pulsePageUrl = "https://github.com/lorenzo-ulter/pulse"
 
 // We don't want versions to ever end in 0 so that they don't conflict with nightly versions
