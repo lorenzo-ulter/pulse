@@ -9,6 +9,7 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.signal.core.util.PendingIntentFlags
@@ -18,6 +19,7 @@ import org.thoughtcrime.securesms.MainActivity
 import org.thoughtcrime.securesms.R
 import org.thoughtcrime.securesms.notifications.NotificationChannels
 import org.thoughtcrime.securesms.notifications.NotificationIds
+import org.thoughtcrime.securesms.util.Environment
 
 object ApkUpdateNotifications {
 
@@ -45,8 +47,8 @@ object ApkUpdateNotifications {
 
     val notification = NotificationCompat.Builder(context, NotificationChannels.getInstance().APP_UPDATES)
       .setOngoing(true)
-      .setContentTitle(context.getString(R.string.ApkUpdateNotifications_prompt_install_title))
-      .setContentText(context.getString(R.string.ApkUpdateNotifications_prompt_install_body))
+      .setContentTitle(context.getStringWithAppName(R.string.ApkUpdateNotifications_prompt_install_title))
+      .setContentText(context.getStringWithAppName(R.string.ApkUpdateNotifications_prompt_install_body))
       .setSmallIcon(R.drawable.ic_notification)
       .setColor(ContextCompat.getColor(context, R.color.notification_background_ultramarine))
       .setContentIntent(pendingIntent)
@@ -72,7 +74,7 @@ object ApkUpdateNotifications {
     )
 
     val notification = NotificationCompat.Builder(context, NotificationChannels.getInstance().APP_UPDATES)
-      .setContentTitle(context.getString(R.string.ApkUpdateNotifications_failed_general_title))
+      .setContentTitle(context.getStringWithAppName(R.string.ApkUpdateNotifications_failed_general_title))
       .setContentText(context.getString(R.string.ApkUpdateNotifications_failed_general_body))
       .setSmallIcon(R.drawable.ic_notification)
       .setColor(ContextCompat.getColor(context, R.color.notification_background_ultramarine))
@@ -91,7 +93,7 @@ object ApkUpdateNotifications {
       PendingIntentFlags.immutable()
     )
 
-    val appVersionName = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    val appVersionName = if (Environment.IS_PULSE) ApkUpdateStatus.installedVersion(context) else context.packageManager.getPackageInfo(context.packageName, 0).versionName
 
     val body = if (userInitiated) {
       context.getString(R.string.ApkUpdateNotifications_manual_update_success_body, appVersionName)
@@ -100,7 +102,7 @@ object ApkUpdateNotifications {
     }
 
     val notification = NotificationCompat.Builder(context, NotificationChannels.getInstance().APP_UPDATES)
-      .setContentTitle(context.getString(R.string.ApkUpdateNotifications_auto_update_success_title))
+      .setContentTitle(context.getStringWithAppName(R.string.ApkUpdateNotifications_auto_update_success_title))
       .setContentText(body)
       .setSmallIcon(R.drawable.ic_notification)
       .setColor(ContextCompat.getColor(context, R.color.notification_background_ultramarine))
@@ -110,6 +112,9 @@ object ApkUpdateNotifications {
 
     ServiceUtil.getNotificationManager(context).notify(NotificationIds.APK_UPDATE_SUCCESSFUL_INSTALL, notification)
   }
+
+  /** Fork: these are translated, and all of them name the app. */
+  private fun Context.getStringWithAppName(@StringRes id: Int): String = getString(id).replace("Signal", getString(R.string.app_name))
 
   enum class FailureReason {
     UNKNOWN,

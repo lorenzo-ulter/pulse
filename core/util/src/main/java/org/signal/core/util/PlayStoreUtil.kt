@@ -22,13 +22,11 @@ object PlayStoreUtil {
 
   const val PLAY_STORE_PACKAGE = "com.android.vending"
 
-  private const val APK_DOWNLOAD_URL = "https://signal.org/android/apk"
-
   /** Opens our Play Store listing, or the APK download page on builds that manage their own updates. */
   @JvmStatic
   fun openPlayStoreOrOurApkDownloadPage(context: Context) {
     if (CoreUtilDependencies.buildInfo.managesAppUpdates) {
-      openBrowserLink(context, APK_DOWNLOAD_URL)
+      openBrowserLink(context, CoreUtilDependencies.buildInfo.apkDownloadPageUrl)
     } else {
       openPlayStore(context)
     }

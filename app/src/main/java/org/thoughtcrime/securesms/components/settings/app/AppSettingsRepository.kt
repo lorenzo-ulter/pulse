@@ -65,7 +65,7 @@ object AppSettingsRepository {
 
   fun showPayments(): Boolean = SignalStore.payments.paymentsAvailability.showPaymentsMenu()
 
-  fun showAppUpdates(): Boolean = Environment.IS_NIGHTLY
+  fun showAppUpdates(): Boolean = Environment.IS_NIGHTLY || Environment.IS_PULSE
 
   /** A quick guess at whether the user can manage donations in the app, before [canManageDonations] has an answer. */
   fun likelyCanManageDonations(): Boolean = SignalStore.inAppPayments.isLikelyASustainer() || InAppDonations.hasAtLeastOnePaymentMethodAvailable()

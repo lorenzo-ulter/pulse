@@ -18,5 +18,21 @@ data class AppUpdatesSettingsState(
   /** Whether updates are downloaded and installed without asking. */
   val autoUpdateEnabled: Boolean = false,
   /** Whether this device can install updates without user interaction, which is what makes automatic updates possible. */
-  val isAutoUpdateSupported: Boolean = false
-)
+  val isAutoUpdateSupported: Boolean = false,
+  /** Fork: the version that is running, or null not to show it. */
+  val installedVersion: String? = null,
+  /** Fork: where the update is at. */
+  val status: Status = Status.None
+) {
+  sealed interface Status {
+    data object None : Status
+    data object Checking : Status
+    data object UpToDate : Status
+    data object CheckFailed : Status
+    data object WaitingForWifi : Status
+    data class Downloading(val percent: Int) : Status
+    data object DownloadFailed : Status
+    data class ReadyToInstall(val version: String) : Status
+    data object Installing : Status
+  }
+}

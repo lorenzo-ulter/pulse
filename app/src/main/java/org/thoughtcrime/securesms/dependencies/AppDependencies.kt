@@ -134,7 +134,8 @@ object AppDependencies {
       CoreUtilDependencies.BuildInfo(
         canonicalVersionCode = BuildConfig.CANONICAL_VERSION_CODE,
         buildTimestamp = BuildConfig.BUILD_TIMESTAMP,
-        managesAppUpdates = BuildConfig.MANAGES_APP_UPDATES
+        managesAppUpdates = BuildConfig.MANAGES_APP_UPDATES,
+        apkDownloadPageUrl = BuildConfig.APK_DOWNLOAD_PAGE_URL
       )
     )
     CoreUiDependencies.init(application, CoreUiDependenciesProvider)

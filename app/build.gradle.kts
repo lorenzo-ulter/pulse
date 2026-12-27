@@ -36,6 +36,10 @@ val canonicalVersionName = "8.39.5"
 val currentHotfixVersion = 0
 val maxHotfixVersions = 100
 
+// Fork only: goes up with every Pulse release, and back to 1 when the Signal version above does. It is the end of the version code.
+val pulseRevision = 2
+val pulsePageUrl = "https://github.com/lorenzo-ulter/pulse"
+
 // We don't want versions to ever end in 0 so that they don't conflict with nightly versions
 val possibleHotfixVersions = (0 until maxHotfixVersions).toList().filter { it % 10 != 0 }
 
@@ -324,6 +328,7 @@ android {
     buildConfigField("String[]", "LANGUAGES", "new String[]{ ${languagesForBuildConfigProvider.get()} }")
     buildConfigField("boolean", "LANGUAGE_SPLITS", "$languageSplits")
     buildConfigField("int", "CANONICAL_VERSION_CODE", "$canonicalVersionCode")
+    buildConfigField("String", "APK_DOWNLOAD_PAGE_URL", "\"https://signal.org/android/apk\"")
     buildConfigField("String", "DEFAULT_CURRENCIES", "\"EUR,AUD,GBP,CAD,CNY\"")
     buildConfigField("String", "GIPHY_API_KEY", "\"3o6ZsYH6U6Eri53TXy\"")
     buildConfigField("String", "SIGNAL_CAPTCHA_URL", "\"https://signalcaptchas.org/registration/generate.html\"")
@@ -460,6 +465,10 @@ android {
       applicationIdSuffix = ".pulse"
       signingConfig = signingConfigs.findByName("pulse")
       buildConfigField("String", "BUILD_VARIANT_TYPE", "\"Pulse\"")
+      // It updates itself from its own page, whatever the distribution flavor says.
+      buildConfigField("boolean", "MANAGES_APP_UPDATES", "true")
+      buildConfigField("String", "APK_UPDATE_MANIFEST_URL", "\"$pulsePageUrl/releases/latest/download/latest.json\"")
+      buildConfigField("String", "APK_DOWNLOAD_PAGE_URL", "\"$pulsePageUrl/releases/latest\"")
     }
 
     create("mocked") {
@@ -636,12 +645,17 @@ androidComponents {
 
     // Starting with minSdk 23, Android leaves native libraries uncompressed, which is fine for the Play Store, but not for our self-distributed APKs.
     // This reverts it to the legacy behavior, compressing the native libraries, and drastically reducing the APK file size.
-    if (variant.name.contains("website", ignoreCase = true) || variant.name.contains("github", ignoreCase = true)) {
+    if (variant.name.contains("website", ignoreCase = true) || variant.name.contains("github", ignoreCase = true) || variant.buildType == "pulse") {
       variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }
 
     // Version overrides
-    if (variant.name.contains("nightly", ignoreCase = true)) {
+    if (variant.buildType == "pulse") {
+      check(pulseRevision in 1 until maxHotfixVersions) { "The Pulse revision does not fit in the version code!" }
+      variant.outputs.forEach { output ->
+        output.versionCode.set(canonicalVersionCode * maxHotfixVersions + pulseRevision)
+      }
+    } else if (variant.name.contains("nightly", ignoreCase = true)) {
       val tag = getNightlyTagForCurrentCommit()
       if (tag != null) {
         val nightlyVersionCode = providers.provider { getNightlyVersionCode(tag) }

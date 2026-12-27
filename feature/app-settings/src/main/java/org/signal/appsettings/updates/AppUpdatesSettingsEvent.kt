@@ -21,4 +21,7 @@ sealed interface AppUpdatesSettingsEvent {
 
   /** The user tapped the row to check for updates. */
   data object CheckForUpdatesClicked : AppUpdatesSettingsEvent
+
+  /** Fork: the user tapped the button to install the update that was downloaded. */
+  data object InstallClicked : AppUpdatesSettingsEvent
 }

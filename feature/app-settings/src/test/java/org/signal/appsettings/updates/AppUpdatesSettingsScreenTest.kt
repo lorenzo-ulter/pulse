@@ -89,6 +89,23 @@ class AppUpdatesSettingsScreenTest {
   }
 
   @Test
+  fun `the status is only shown when there is one`() {
+    setContent(createState())
+
+    composeTestRule.onNodeWithTag(AppUpdatesSettingsTestTags.STATUS).assertDoesNotExist()
+  }
+
+  @Test
+  fun `clicking install on a downloaded update emits InstallClicked`() {
+    setContent(createState().copy(status = AppUpdatesSettingsState.Status.ReadyToInstall("8.39.5 (Pulse 3)")))
+
+    composeTestRule.onNodeWithText("8.39.5 (Pulse 3) is ready to install.").assertIsDisplayed()
+    composeTestRule.onNodeWithTag(AppUpdatesSettingsTestTags.BUTTON_INSTALL).performClick()
+
+    assertThat(events).contains(AppUpdatesSettingsEvent.InstallClicked)
+  }
+
+  @Test
   fun `resuming the screen emits ScreenResumed and nothing else`() {
     setContent(createState())
 

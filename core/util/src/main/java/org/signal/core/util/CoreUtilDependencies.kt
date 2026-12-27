@@ -43,7 +43,9 @@ object CoreUtilDependencies {
   data class BuildInfo(
     val canonicalVersionCode: Int,
     val buildTimestamp: Long,
-    val managesAppUpdates: Boolean
+    val managesAppUpdates: Boolean,
+    /** Fork: where a build that manages its own updates can be downloaded by hand. */
+    val apkDownloadPageUrl: String = "https://signal.org/android/apk"
   )
 
   interface Provider {

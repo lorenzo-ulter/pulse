@@ -1,57 +1,36 @@
-# Signal Android
+# Pulse
 
-Signal is a simple, powerful, and secure messenger that uses your phone's data connection (WiFi/4G/5G) to communicate securely.
+Pulse is an unofficial Android messenger made from [Signal](https://github.com/signalapp/Signal-Android), with another look. It uses the Signal network, so you talk to the people you know from Signal.
 
-Millions of people use Signal every day for free and instantaneous communication anywhere in the world. Send and receive high-fidelity messages, participate in HD voice/video calls, and explore a growing set of new features that help you stay connected. 
+**Pulse is not made, approved or supported by Signal.** Signal is a trademark of the Signal Technology Foundation. Please do not send them reports about Pulse. If you want the safest and best supported choice, use the [official app](https://signal.org/install).
 
-Signal’s advanced privacy-preserving technology is always enabled, so you can focus on sharing the moments that matter with the people who matter to you.
+## What is different
 
-Currently available on the [Play Store](https://play.google.com/store/apps/details?id=org.thoughtcrime.securesms) and [signal.org](https://signal.org/android/apk/).
+Only the looks, and how the app updates. Encryption and messaging are Signal's own code, unchanged.
 
-<a href='https://play.google.com/store/apps/details?id=org.thoughtcrime.securesms&pcampaignid=MKT-Other-global-all-co-prtnr-py-PartBadge-Mar2515-1'><img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/images/generic/en_badge_web_generic.png' height='80px'/></a>
+- A calm, neutral design with frosted floating bars, and its own typeface
+- A theme editor: twelve premade themes, a pure black one among them, Android's own Material colors, and themes you make yourself
+- Its own name and icon, so it installs next to the official app
+- Updates that come from this page, checked for in the app
 
-Also available on [iOS](https://github.com/signalapp/signal-ios) and [Desktop](https://github.com/signalapp/signal-desktop).
+## Download
 
-## Contributing Bug Reports
-We use GitHub for bug tracking. Please search the existing issues for your bug and create a new one if the issue is not yet tracked!
+Get the `.apk` file from the [latest release](https://github.com/lorenzo-ulter/pulse/releases/latest). It is for phones with a 64-bit ARM processor, which nearly all recent ones have. After that, Pulse finds its updates by itself: Settings → App updates.
 
-https://github.com/signalapp/Signal-Android/issues
+Good to know before you start:
 
-## Joining the Beta
-Want to live life on the bleeding edge and help out with testing?
+- Registering your number in Pulse logs you out of the official app. Linking Pulse to your account as a second device does not.
+- Like every version of Signal, each release stops working after a few months. Keep it up to date.
+- Security fixes reach Pulse later than the official app.
 
-You can subscribe to Signal Android Beta releases here:
-https://play.google.com/apps/testing/org.thoughtcrime.securesms
+## Building it
 
-If you're interested in a life of peace and tranquility, stick with the standard releases.
+```
+./gradlew :Signal-Android:assemblePlayProdPulse
+```
 
-## Contributing Translations
-Interested in helping translate Signal? Contribute here:
+Without a signing key in `../pulse-signing`, the result is not signed. `pulse/release.sh` makes a release.
 
-https://community.signalusers.org/c/translation-feedback/
-
-## Contributing Code
-
-If you're new to the Signal codebase, we recommend going through our issues and picking out a simple bug to fix in order to get yourself familiar. Also please have a look at the [CONTRIBUTING.md](https://github.com/signalapp/Signal-Android/blob/main/CONTRIBUTING.md), that might answer some of your questions.
-
-For larger changes and feature ideas, we ask that you propose it on the [unofficial Community Forum](https://community.signalusers.org) for a high-level discussion with the wider community before implementation.
-
-## Contributing Ideas
-Have something you want to say about Signal projects or want to be part of the conversation? Get involved in the [community forum](https://community.signalusers.org).
-
-Help
-====
-## Support
-For troubleshooting and questions, please visit our support center!
-
-https://support.signal.org/
-
-## Documentation
-Looking for documentation? Check out the wiki!
-
-https://github.com/signalapp/Signal-Android/wiki
-
-# Legal things
 ## Cryptography Notice
 
 This distribution includes cryptographic software. The country in which you currently reside may have restrictions on the import, possession, use, and/or re-export to another country, of encryption software.
@@ -63,8 +42,6 @@ The form and manner of this distribution makes it eligible for export under the 
 
 ## License
 
-Copyright 2013 Signal Messenger, LLC
+Copyright 2013 Signal Messenger, LLC. The changes for Pulse were made from December 2026 on, and are listed in this repository's history.
 
 Licensed under the GNU AGPLv3: https://www.gnu.org/licenses/agpl-3.0.html
-
-Google Play and the Google Play logo are trademarks of Google LLC.

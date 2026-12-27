@@ -6,15 +6,25 @@
 package org.signal.appsettings.updates
 
 import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewWrapper
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import org.signal.appsettings.AppSettingsLazyColumn
 import org.signal.appsettings.R
+import org.signal.appsettings.updates.AppUpdatesSettingsState.Status
+import org.signal.core.ui.compose.Buttons
 import org.signal.core.ui.compose.DayNightPreviews
 import org.signal.core.ui.compose.Rows
 import org.signal.core.ui.compose.Scaffolds
@@ -31,6 +41,8 @@ object AppUpdatesSettingsTestTags {
   const val SCROLLER = "scroller"
   const val ROW_AUTO_UPDATE = "row-auto-update"
   const val ROW_CHECK_FOR_UPDATES = "row-check-for-updates"
+  const val STATUS = "status"
+  const val BUTTON_INSTALL = "button-install"
 }
 
 /**
@@ -58,6 +70,15 @@ fun AppUpdatesSettingsScreen(
       scaffoldPadding = paddingValues,
       modifier = Modifier.testTag(AppUpdatesSettingsTestTags.SCROLLER)
     ) {
+      state.installedVersion?.let { version ->
+        item {
+          Rows.TextRow(
+            text = "Installed version",
+            label = version
+          )
+        }
+      }
+
       if (state.isAutoUpdateSupported) {
         item {
           Rows.ToggleRow(
@@ -78,6 +99,60 @@ fun AppUpdatesSettingsScreen(
           modifier = Modifier.testTag(AppUpdatesSettingsTestTags.ROW_CHECK_FOR_UPDATES)
         )
       }
+
+      if (state.status != Status.None) {
+        item {
+          UpdateStatus(
+            status = state.status,
+            onInstallClick = { onEvent(AppUpdatesSettingsEvent.InstallClicked) }
+          )
+        }
+      }
+    }
+  }
+}
+
+/** Fork: what came of the check, up to the button that installs the update. */
+@Composable
+private fun UpdateStatus(
+  status: Status,
+  onInstallClick: () -> Unit
+) {
+  Column(
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 24.dp, vertical = 16.dp)
+      .testTag(AppUpdatesSettingsTestTags.STATUS)
+  ) {
+    Text(
+      text = when (status) {
+        Status.None -> ""
+        Status.Checking -> "Checking…"
+        Status.UpToDate -> "You have the latest version."
+        Status.CheckFailed -> "Could not check for updates. Check your connection and try again."
+        Status.WaitingForWifi -> "There is an update. It will download over Wi-Fi."
+        is Status.Downloading -> "Downloading the update, ${status.percent}%"
+        Status.DownloadFailed -> "The download failed. Check for updates to try again."
+        is Status.ReadyToInstall -> "${status.version} is ready to install."
+        Status.Installing -> "Installing…"
+      },
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    when (status) {
+      is Status.Downloading -> LinearProgressIndicator(progress = { status.percent / 100f }, modifier = Modifier.fillMaxWidth())
+      Status.Checking, Status.Installing -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+      is Status.ReadyToInstall -> {
+        Buttons.LargeTonal(
+          onClick = onInstallClick,
+          modifier = Modifier.testTag(AppUpdatesSettingsTestTags.BUTTON_INSTALL)
+        ) {
+          Text(text = "Install update")
+        }
+      }
+      else -> Unit
     }
   }
 }

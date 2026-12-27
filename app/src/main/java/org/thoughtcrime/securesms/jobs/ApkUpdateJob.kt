@@ -16,7 +16,9 @@ import org.signal.core.util.requireInt
 import org.signal.core.util.requireLong
 import org.signal.core.util.requireString
 import org.thoughtcrime.securesms.BuildConfig
+import org.thoughtcrime.securesms.R
 import org.thoughtcrime.securesms.apkupdate.ApkUpdateDownloadManagerReceiver
+import org.thoughtcrime.securesms.apkupdate.ApkUpdateStatus
 import org.thoughtcrime.securesms.dependencies.AppDependencies
 import org.thoughtcrime.securesms.jobmanager.Job
 import org.thoughtcrime.securesms.jobmanager.impl.NetworkConstraint
@@ -63,6 +65,8 @@ class ApkUpdateJob private constructor(parameters: Parameters) : BaseJob(paramet
 
     Log.d(TAG, "Checking for APK update at ${BuildConfig.APK_UPDATE_MANIFEST_URL}")
 
+    ApkUpdateStatus.onCheckStarted()
+
     val client = AppDependencies.okHttpClient
     val request = Request.Builder().url(BuildConfig.APK_UPDATE_MANIFEST_URL).build()
 
@@ -77,12 +81,16 @@ class ApkUpdateJob private constructor(parameters: Parameters) : BaseJob(paramet
 
     if (updateDescriptor.versionCode <= 0 || updateDescriptor.versionName == null || updateDescriptor.url == null || updateDescriptor.digest == null) {
       Log.w(TAG, "Invalid update descriptor! $updateDescriptor")
+      ApkUpdateStatus.onCheckFailed()
       return
     } else {
       Log.d(TAG, "Got descriptor: $updateDescriptor")
     }
 
-    if (shouldUpdate(getCurrentAppVersionCode(), updateDescriptor, SignalStore.apkUpdate.lastApkUploadTime, Environment.IS_WEBSITE)) {
+    // Fork: every Pulse release has a version code of its own, like the website build.
+    val shouldUpdate = shouldUpdate(getCurrentAppVersionCode(), updateDescriptor, SignalStore.apkUpdate.lastApkUploadTime, Environment.IS_WEBSITE || Environment.IS_PULSE)
+
+    if (shouldUpdate) {
       Log.i(TAG, "Newer version code available. Current: (versionCode: ${getCurrentAppVersionCode()}, uploadTime: ${SignalStore.apkUpdate.lastApkUploadTime}), Update: (versionCode: ${updateDescriptor.versionCode}, uploadTime: ${updateDescriptor.uploadTimestamp})")
       val digest: ByteArray = Hex.fromStringCondensed(updateDescriptor.digest)
       val downloadStatus: DownloadStatus = getDownloadStatus(updateDescriptor.url, digest)
@@ -101,6 +109,7 @@ class ApkUpdateJob private constructor(parameters: Parameters) : BaseJob(paramet
     }
 
     SignalStore.apkUpdate.lastSuccessfulCheck = System.currentTimeMillis()
+    ApkUpdateStatus.onCheckFinished(isUpToDate = !shouldUpdate)
   }
 
   public override fun onShouldRetry(e: Exception): Boolean {
@@ -109,6 +118,7 @@ class ApkUpdateJob private constructor(parameters: Parameters) : BaseJob(paramet
 
   override fun onFailure() {
     Log.w(TAG, "Update check failed")
+    ApkUpdateStatus.onCheckFailed()
   }
 
   @Throws(PackageManager.NameNotFoundException::class)
@@ -161,9 +171,9 @@ class ApkUpdateJob private constructor(parameters: Parameters) : BaseJob(paramet
 
     val downloadRequest = DownloadManager.Request(Uri.parse(uri)).apply {
       setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
-      setTitle("Downloading Signal update")
-      setDescription("Downloading Signal $versionName")
-      setDestinationInExternalFilesDir(context, null, "signal-update.apk")
+      setTitle("Downloading ${context.getString(R.string.app_name)} update")
+      setDescription("Downloading ${context.getString(R.string.app_name)} $versionName")
+      setDestinationInExternalFilesDir(context, null, ApkUpdateStatus.FILE_NAME)
       setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
     }
 

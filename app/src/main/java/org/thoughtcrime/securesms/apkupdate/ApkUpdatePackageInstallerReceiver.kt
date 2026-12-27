@@ -33,6 +33,7 @@ class ApkUpdatePackageInstallerReceiver : BroadcastReceiver() {
     val userInitiated = intent?.getBooleanExtra(EXTRA_USER_INITIATED, false) ?: false
 
     Log.w(TAG, "[onReceive] Status: $statusCode, Message: $statusMessage")
+    ApkUpdateStatus.onInstallAnswered()
 
     when (statusCode) {
       PackageInstaller.STATUS_SUCCESS -> {
