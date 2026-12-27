@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
@@ -670,7 +671,8 @@ class MainActivity :
                 onDestinationSelected = mainNavigationCallback,
                 modifier = Modifier
                   .padding(top = 10.dp, bottom = 10.dp)
-                  .windowInsetsPadding(WindowInsets.navigationBarsCompat)
+                  // Phones that hide the gesture pill report no space at all, which would leave the dock at the very edge.
+                  .windowInsetsPadding(WindowInsets.navigationBarsCompat.union(WindowInsets(bottom = 18.dp)))
               )
             }
           }

@@ -33,6 +33,10 @@ object WallpaperGlass {
   private const val TINT_ALPHA_NO_BLUR = 0.85f
   private const val BLUR_RADIUS_DP = 30
 
+  /** Laid over the tint in the dark theme: 30% black, so the glass is 30% darker and less see-through than the system's. */
+  @ColorInt
+  private const val DARKEN = 0x4D000000
+
   /**
    * Call once from onCreate, after super.onCreate, in an activity that layers Signal.WallpaperGlassWindow on its runtime
    * theme. Only the runtime theme may be translucent (it lets the window blur what is behind it): the manifest theme
@@ -63,7 +67,7 @@ object WallpaperGlass {
       } else {
         base.withAlpha(TINT_ALPHA_NO_BLUR)
       }
-      window.setBackgroundDrawable(ColorDrawable(tint))
+      window.setBackgroundDrawable(ColorDrawable(if (ColorUtils.calculateLuminance(base) > 0.5) tint else ColorUtils.compositeColors(DARKEN, tint)))
     }
 
     activity.windowManager.addCrossWindowBlurEnabledListener(activity.mainExecutor, listener)
