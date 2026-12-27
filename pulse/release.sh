@@ -29,7 +29,8 @@ echo "Building..."
 ./gradlew :Signal-Android:assemblePlayProdPulse -Pandroid.builder.sdkDownload=false --max-workers=16 --console=plain --quiet
 
 apk="$(ls app/build/outputs/apk/playProd/pulse/*arm64-v8a*.apk)"
-badging="$("$tools/aapt2" dump badging "$apk" | head -1)"
+badging="$("$tools/aapt2" dump badging "$apk")"
+badging="${badging%%$'\n'*}"
 code="$(sed -E "s/.*versionCode='([0-9]+)'.*/\1/" <<< "$badging")"
 name="$(sed -E "s/.*versionName='([^']+)'.*/\1/" <<< "$badging")"
 revision="$((code % 100))"
