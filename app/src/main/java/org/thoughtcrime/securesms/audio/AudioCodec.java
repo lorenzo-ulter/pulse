@@ -17,6 +17,7 @@ import org.signal.core.util.Util;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class AudioCodec implements Recorder {
 
@@ -34,6 +35,8 @@ public class AudioCodec implements Recorder {
   private boolean running  = true;
   private boolean failed   = false;
   private boolean finished = false;
+
+  private final AtomicInteger maxAmplitude = new AtomicInteger();
 
   public AudioCodec() throws IOException {
     this.bufferSize  = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -61,6 +64,20 @@ public class AudioCodec implements Recorder {
   public synchronized void stop() {
     running = false;
     while (!finished) Util.wait(this, 0);
+  }
+
+  @Override
+  public int getMaxAmplitude() {
+    return maxAmplitude.getAndSet(0);
+  }
+
+  private void updateMaxAmplitude(byte[] pcm16, int length) {
+    int loudest = 0;
+    for (int i = 0; i + 1 < length; i += 2) {
+      int sample = (short) ((pcm16[i] & 0xFF) | (pcm16[i + 1] << 8));
+      loudest = Math.max(loudest, Math.min(Math.abs(sample), Short.MAX_VALUE));
+    }
+    maxAmplitude.accumulateAndGet(loudest, Math::max);
   }
 
   private void start(final OutputStream outputStream) {
@@ -128,6 +145,8 @@ public class AudioCodec implements Recorder {
   {
     int length                = audioRecord.read(audioRecordData, 0, audioRecordData.length);
     int codecInputBufferIndex = mediaCodec.dequeueInputBuffer(10 * 1000);
+
+    updateMaxAmplitude(audioRecordData, length);
 
     if (codecInputBufferIndex >= 0) {
       ByteBuffer codecBuffer = codecInputBuffers[codecInputBufferIndex];

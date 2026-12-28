@@ -10,4 +10,7 @@ import java.io.IOException;
 public interface Recorder {
   void start(ParcelFileDescriptor fileDescriptor) throws IOException;
   void stop();
+
+  /** Fork: the loudest sample since the last call, from 0 to 32767. 0 while not recording. */
+  int getMaxAmplitude();
 }

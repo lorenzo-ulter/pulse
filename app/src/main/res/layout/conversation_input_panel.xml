@@ -196,7 +196,7 @@
     <include
         layout="@layout/recording_layout"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="@dimen/glass_compose_height"
         app:layout_constraintBottom_toBottomOf="@id/compose_bubble"
         app:layout_constraintEnd_toEndOf="@id/compose_bubble"
         app:layout_constraintStart_toStartOf="@id/compose_bubble"

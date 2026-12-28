@@ -5720,13 +5720,12 @@ class ConversationFragment :
     }
 
     override fun onRecorderStarted() {
-      voiceMessageRecordingDelegate.onRecorderStarted()
-    }
-
-    override fun onRecorderLocked() {
       updateToggleButtonState()
+      voiceMessageRecordingDelegate.onRecorderStarted()
       voiceMessageRecordingDelegate.onRecorderLocked()
     }
+
+    override fun getRecorderMaxAmplitude(): Int = voiceMessageRecordingDelegate.getMaxAmplitude()
 
     override fun onRecorderFinished() {
       updateToggleButtonState()
@@ -5735,6 +5734,7 @@ class ConversationFragment :
 
     override fun onRecorderCanceled(byUser: Boolean) {
       voiceMessageRecordingDelegate.onRecorderCanceled(byUser)
+      updateToggleButtonState()
     }
 
     override fun onRecorderSaveDraft() {

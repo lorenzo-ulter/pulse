@@ -35,4 +35,5 @@
     <!-- The playback speed next to the waveform of a voice note -->
     <dimen name="audio_speed_width">44dp</dimen>
     <string name="glass_message_hint" translatable="false">Message</string>
+    <string name="glass_recording_too_short" translatable="false">Too short to send</string>
 </resources>

@@ -50,6 +50,8 @@ class VoiceMessageRecordingDelegate(
 
   fun hasActiveSession(): Boolean = session != null
 
+  fun getMaxAmplitude(): Int = audioRecorder.maxAmplitude
+
   fun onRecorderStarted() {
     beginRecording()
   }

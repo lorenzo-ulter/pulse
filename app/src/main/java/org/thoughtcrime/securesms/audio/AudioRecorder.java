@@ -36,7 +36,7 @@ public class AudioRecorder {
   private final AudioRecordingHandler     uiHandler;
   private final AudioRecorderFocusManager audioFocusManager;
 
-  private Recorder         recorder;
+  private volatile Recorder recorder;
   private Future<Uri>      recordingUriFuture;
   private volatile Uri     recordingUri;
   private SingleSubject<VoiceNoteDraft> recordingSubject;
@@ -163,6 +163,12 @@ public class AudioRecorder {
       recordingUriFuture = null;
       recordingUri       = null;
     });
+  }
+
+  /** Fork: the loudest sample since the last call, from 0 to 32767. 0 while not recording. */
+  public int getMaxAmplitude() {
+    Recorder recorder = this.recorder;
+    return recorder != null ? recorder.getMaxAmplitude() : 0;
   }
 
   /**

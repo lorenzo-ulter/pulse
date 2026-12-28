@@ -5,16 +5,12 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.text.SpannableString;
-import android.text.format.DateUtils;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
-import android.view.animation.AnimationSet;
-import android.view.animation.Interpolator;
-import android.view.animation.TranslateAnimation;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -41,8 +37,6 @@ import org.signal.core.models.database.StickerRecord;
 import org.signal.core.models.recipients.RecipientId;
 import org.signal.core.ui.view.Stub;
 import org.signal.core.util.ThreadUtil;
-import org.signal.core.util.concurrent.ListenableFuture;
-import org.signal.core.util.concurrent.SettableFuture;
 import org.signal.core.util.logging.Log;
 import org.signal.glide.decryptableuri.DecryptableUri;
 import org.signal.mediakeyboard.MediaKeyboardTab;
@@ -71,10 +65,11 @@ import org.thoughtcrime.securesms.mms.SlideDeck;
 import org.thoughtcrime.securesms.recipients.Recipient;
 import org.thoughtcrime.securesms.util.MessageRecordUtil;
 import org.signal.core.ui.util.ViewUtil;
-import org.thoughtcrime.securesms.util.concurrent.AssertedSuccessListener;
+import org.thoughtcrime.securesms.glass.RecordingWaveView;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -99,8 +94,7 @@ public class InputPanel extends ConstraintLayout
   private AnimatingToggle       buttonToggle;
   private SendButton            sendButton;
   private View                  recordingContainer;
-  private final int[]           recordingContainerLocation = new int[2];
-  private View                  recordLockCancel;
+  private RecordingWaveView     recordingWave;
   private View                  composeContainer;
   private View                  editMessageCancel;
   private ImageView             editMessageThumbnail;
@@ -108,7 +102,6 @@ public class InputPanel extends ConstraintLayout
   private FrameLayout           composeTextContainer;
 
   private MicrophoneRecorderView   microphoneRecorderView;
-  private SlideToCancel            slideToCancel;
   private RecordTime               recordTime;
   private ValueAnimator            quoteAnimator;
   private ValueAnimator            editMessageAnimator;
@@ -168,20 +161,19 @@ public class InputPanel extends ConstraintLayout
     this.buttonToggle           = findViewById(R.id.button_toggle);
     this.sendButton             = findViewById(R.id.send_button);
     this.recordingContainer     = findViewById(R.id.recording_container);
-    this.recordLockCancel       = findViewById(R.id.record_cancel);
+    this.recordingWave          = findViewById(R.id.record_wave);
     this.voiceNoteDraftViewStub = new Stub<>(findViewById(R.id.voice_note_draft_view_stub));
-    this.slideToCancel          = new SlideToCancel(findViewById(R.id.slide_to_cancel));
     this.microphoneRecorderView = findViewById(R.id.recorder_view);
     this.microphoneRecorderView.setHandler(this);
     this.recordTime             = new RecordTime(findViewById(R.id.record_time),
-                                                 findViewById(R.id.microphone),
+                                                 findViewById(R.id.record_dot),
                                                  TimeUnit.HOURS.toSeconds(1),
                                                  () -> microphoneRecorderView.cancelAction(false));
     this.editMessageCancel      = findViewById(R.id.input_panel_exit_edit_mode);
     this.editMessageTitle       = findViewById(R.id.edit_message_title);
     this.editMessageThumbnail   = findViewById(R.id.edit_message_thumbnail);
 
-    this.recordLockCancel.setOnClickListener(v -> microphoneRecorderView.cancelAction(true));
+    findViewById(R.id.record_cancel).setOnClickListener(v -> microphoneRecorderView.cancelAction(true));
 
     mediaKeyboard.setVisibility(View.VISIBLE);
     emojiVisible = true;
@@ -703,9 +695,16 @@ public class InputPanel extends ConstraintLayout
 
   @Override
   public void onRecordPressed() {
-    if (listener != null) listener.onRecorderStarted();
-    recordTime.display();
-    slideToCancel.display();
+    if (listener != null) {
+      listener.onRecorderStarted();
+      recordingWave.start(listener::getRecorderMaxAmplitude);
+    }
+    recordTime.start();
+
+    recordingContainer.animate().cancel();
+    recordingContainer.setAlpha(0f);
+    recordingContainer.setVisibility(View.VISIBLE);
+    recordingContainer.animate().alpha(1f).setDuration(FADE_TIME).start();
 
     if (emojiVisible) {
       fadeOut(mediaKeyboard);
@@ -714,7 +713,6 @@ public class InputPanel extends ConstraintLayout
     fadeOut(composeText);
     fadeOut(attachButton);
     fadeOut(quickAudioToggle);
-    fadeOut(buttonToggle);
   }
 
   @Override
@@ -726,40 +724,19 @@ public class InputPanel extends ConstraintLayout
       if (elapsedTime > 1000) {
         listener.onRecorderFinished();
       } else {
-        Toast.makeText(getContext(), R.string.InputPanel_tap_and_hold_to_record_a_voice_message_release_to_send, Toast.LENGTH_LONG).show();
+        Toast.makeText(getContext(), R.string.glass_recording_too_short, Toast.LENGTH_SHORT).show();
         listener.onRecorderCanceled(true);
       }
     }
   }
 
   @Override
-  public void onRecordMoved(float offsetX, float absoluteX) {
-    slideToCancel.moveTo(offsetX);
-
-    recordingContainer.getLocationOnScreen(recordingContainerLocation);
-
-    float position = (absoluteX - recordingContainerLocation[0]) / recordingContainer.getWidth();
-
-    if (ViewUtil.isLtr(this) && position <= 0.5 ||
-        ViewUtil.isRtl(this) && position >= 0.6)
-    {
-      this.microphoneRecorderView.cancelAction(true);
-    }
-  }
-
-  @Override
   public void onRecordCanceled(boolean byUser) {
     Log.d(TAG, "Recording canceled byUser=" + byUser);
+    // The recorder calls this too, when another app takes over the sound
+    microphoneRecorderView.onRecordingEnded();
     onRecordHideEvent();
     if (listener != null) listener.onRecorderCanceled(byUser);
-  }
-
-  @Override
-  public void onRecordLocked() {
-    slideToCancel.hide();
-    recordLockCancel.setVisibility(View.VISIBLE);
-    fadeIn(buttonToggle);
-    if (listener != null) listener.onRecorderLocked();
   }
 
   @Override
@@ -789,19 +766,20 @@ public class InputPanel extends ConstraintLayout
   }
 
   private long onRecordHideEvent() {
-    recordLockCancel.setVisibility(View.GONE);
+    long elapsedTime = recordTime.stop();
+    recordingWave.stop();
 
-    ListenableFuture<Void> future      = slideToCancel.hide();
-    long                   elapsedTime = recordTime.hide();
-
-    future.addListener(new AssertedSuccessListener<Void>() {
-      @Override
-      public void onSuccess(Void result) {
-        if (!voiceNoteDraftViewStub.resolved() || voiceNoteDraftViewStub.get().getDraft() == null) {
-          fadeInNormalComposeViews();
-        }
-      }
-    });
+    // The end action does not run if a new recording starts in the meantime
+    recordingContainer.animate()
+                      .alpha(0f)
+                      .setDuration(FADE_TIME)
+                      .withEndAction(() -> {
+                        recordingContainer.setVisibility(View.GONE);
+                        if (!voiceNoteDraftViewStub.resolved() || voiceNoteDraftViewStub.get().getDraft() == null) {
+                          fadeInNormalComposeViews();
+                        }
+                      })
+                      .start();
 
     return elapsedTime;
   }
@@ -827,8 +805,9 @@ public class InputPanel extends ConstraintLayout
     return getResources().getDimensionPixelSize(dimenRes);
   }
 
+  /** Fork: every recording goes on by itself, so this is the same as {@link #isRecordingInProgress()}. */
   public boolean isRecordingInLockedMode() {
-    return microphoneRecorderView.isRecordingLocked();
+    return microphoneRecorderView.isRecording();
   }
 
   public boolean isRecordingInProgress() {
@@ -836,7 +815,7 @@ public class InputPanel extends ConstraintLayout
   }
 
   public void releaseRecordingLockAndSend() {
-    microphoneRecorderView.unlockAction();
+    microphoneRecorderView.finishAction();
   }
 
   public void setVoiceNoteDraft(@Nullable DraftTable.Draft voiceNoteDraft) {
@@ -955,7 +934,7 @@ public class InputPanel extends ConstraintLayout
 
   public interface Listener extends VoiceNoteDraftView.Listener {
     void onRecorderStarted();
-    void onRecorderLocked();
+    int getRecorderMaxAmplitude();
     void onRecorderSaveDraft();
     void onRecorderFinished();
     void onRecorderCanceled(boolean byUser);
@@ -972,86 +951,41 @@ public class InputPanel extends ConstraintLayout
     void onQuickCameraToggleClicked();
   }
 
-  private static class SlideToCancel {
-
-    private final View slideToCancelView;
-
-    SlideToCancel(View slideToCancelView) {
-      this.slideToCancelView = slideToCancelView;
-    }
-
-    public void display() {
-      ViewUtil.fadeIn(this.slideToCancelView, FADE_TIME);
-    }
-
-    public ListenableFuture<Void> hide() {
-      final SettableFuture<Void> future = new SettableFuture<>();
-
-      AnimationSet animation = new AnimationSet(true);
-      animation.addAnimation(new TranslateAnimation(Animation.ABSOLUTE, slideToCancelView.getTranslationX(),
-                                                    Animation.ABSOLUTE, 0,
-                                                    Animation.RELATIVE_TO_SELF, 0,
-                                                    Animation.RELATIVE_TO_SELF, 0));
-      animation.addAnimation(new AlphaAnimation(1, 0));
-
-      animation.setDuration(MicrophoneRecorderView.ANIMATION_DURATION);
-      animation.setFillBefore(true);
-      animation.setFillAfter(false);
-
-      slideToCancelView.postDelayed(() -> future.set(null), MicrophoneRecorderView.ANIMATION_DURATION);
-      slideToCancelView.setVisibility(View.GONE);
-      slideToCancelView.startAnimation(animation);
-
-      return future;
-    }
-
-    void moveTo(float offset) {
-      Animation animation = new TranslateAnimation(Animation.ABSOLUTE, offset,
-                                                   Animation.ABSOLUTE, offset,
-                                                   Animation.RELATIVE_TO_SELF, 0,
-                                                   Animation.RELATIVE_TO_SELF, 0);
-
-      animation.setDuration(0);
-      animation.setFillAfter(true);
-      animation.setFillBefore(true);
-
-      slideToCancelView.startAnimation(animation);
-    }
-  }
-
   private static class RecordTime implements Runnable {
 
     private final @NonNull TextView recordTimeView;
-    private final @NonNull View     microphone;
+    private final @NonNull View     dot;
     private final @NonNull Runnable onLimitHit;
     private final          long     limitSeconds;
     private                long     startTime;
 
-    private RecordTime(@NonNull TextView recordTimeView, @NonNull View microphone, long limitSeconds, @NonNull Runnable onLimitHit) {
+    private RecordTime(@NonNull TextView recordTimeView, @NonNull View dot, long limitSeconds, @NonNull Runnable onLimitHit) {
       this.recordTimeView = recordTimeView;
-      this.microphone     = microphone;
+      this.dot            = dot;
       this.limitSeconds   = limitSeconds;
       this.onLimitHit     = onLimitHit;
     }
 
     @MainThread
-    public void display() {
+    public void start() {
       this.startTime = System.currentTimeMillis();
-      this.recordTimeView.setText(DateUtils.formatElapsedTime(0));
-      ViewUtil.fadeIn(this.recordTimeView, FADE_TIME);
+      showTime(0);
+      ThreadUtil.cancelRunnableOnMain(this);
       ThreadUtil.runOnMainDelayed(this, TimeUnit.SECONDS.toMillis(1));
-      microphone.setVisibility(View.VISIBLE);
-      microphone.startAnimation(pulseAnimation());
+      dot.startAnimation(pulseAnimation());
     }
 
     @MainThread
-    public long hide() {
+    public long stop() {
       long elapsedTime = System.currentTimeMillis() - startTime;
       this.startTime = 0;
-      ViewUtil.fadeOut(this.recordTimeView, FADE_TIME, View.INVISIBLE);
-      microphone.clearAnimation();
-      ViewUtil.fadeOut(this.microphone, FADE_TIME, View.INVISIBLE);
+      ThreadUtil.cancelRunnableOnMain(this);
+      dot.clearAnimation();
       return elapsedTime;
+    }
+
+    private void showTime(long seconds) {
+      recordTimeView.setText(String.format(Locale.getDefault(), "%d:%02d", seconds / 60, seconds % 60));
     }
 
     @Override
@@ -1064,30 +998,20 @@ public class InputPanel extends ConstraintLayout
         if (elapsedSeconds >= limitSeconds) {
           onLimitHit.run();
         } else {
-          recordTimeView.setText(DateUtils.formatElapsedTime(elapsedSeconds));
+          showTime(elapsedSeconds);
           ThreadUtil.runOnMainDelayed(this, TimeUnit.SECONDS.toMillis(1));
         }
       }
     }
 
     private static Animation pulseAnimation() {
-      AlphaAnimation animation = new AlphaAnimation(0, 1);
+      AlphaAnimation animation = new AlphaAnimation(1f, 0.25f);
 
-      animation.setInterpolator(pulseInterpolator());
       animation.setRepeatCount(Animation.INFINITE);
-      animation.setDuration(1000);
+      animation.setRepeatMode(Animation.REVERSE);
+      animation.setDuration(700);
 
       return animation;
-    }
-
-    private static Interpolator pulseInterpolator() {
-      return input -> {
-        input *= 5;
-        if (input > 1) {
-          input = 4 - input;
-        }
-        return Math.max(0, Math.min(1, input));
-      };
     }
   }
 }

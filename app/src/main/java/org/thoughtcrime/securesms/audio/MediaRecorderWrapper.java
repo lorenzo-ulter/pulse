@@ -20,8 +20,9 @@ public class MediaRecorderWrapper implements Recorder {
   private static final int    CHANNELS          = 1;
   private static final int    BIT_RATE          = 32000;
 
-  private MediaRecorder recorder = null;
-  
+  private volatile MediaRecorder recorder = null;
+  private volatile boolean       started  = false;
+
   private ParcelFileDescriptor outputFileDescriptor;
 
   @Override
@@ -41,6 +42,7 @@ public class MediaRecorderWrapper implements Recorder {
       recorder.setAudioChannels(CHANNELS);
       recorder.prepare();
       recorder.start();
+      started = true;
     } catch (RuntimeException e) {
       Log.w(TAG, "Unable to start recording", e);
       recorder.release();
@@ -57,6 +59,8 @@ public class MediaRecorderWrapper implements Recorder {
       return;
     }
 
+    started = false;
+
     try {
       recorder.stop();
     } catch (RuntimeException e) {
@@ -70,6 +74,23 @@ public class MediaRecorderWrapper implements Recorder {
       recorder = null;
       StreamUtil.close(outputFileDescriptor);
       outputFileDescriptor = null;
+    }
+  }
+
+  @Override
+  public int getMaxAmplitude() {
+    MediaRecorder recorder = this.recorder;
+
+    // Asking a recorder that has not started yet can break it
+    if (recorder == null || !started) {
+      return 0;
+    }
+
+    try {
+      return recorder.getMaxAmplitude();
+    } catch (RuntimeException e) {
+      // Stopped on the other thread in the meantime
+      return 0;
     }
   }
 
