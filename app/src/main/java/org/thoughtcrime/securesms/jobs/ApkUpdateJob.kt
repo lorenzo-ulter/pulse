@@ -157,6 +157,11 @@ class ApkUpdateJob private constructor(parameters: Parameters) : BaseJob(paramet
             SignalStore.apkUpdate.clearDownloadAttributes()
             DownloadStatus(DownloadStatus.Status.MISSING, downloadId)
           }
+        } else if (jobStatus == DownloadManager.STATUS_PAUSED && ApkUpdateStatus.canDownload(context)) {
+          Log.w(TAG, "Found downloadId $downloadId, but it is paused on a network it could use. Starting over.")
+          context.getDownloadManager().remove(downloadId)
+          SignalStore.apkUpdate.clearDownloadAttributes()
+          DownloadStatus(DownloadStatus.Status.MISSING, downloadId)
         } else {
           DownloadStatus(DownloadStatus.Status.PENDING, downloadId)
         }
@@ -170,7 +175,8 @@ class ApkUpdateJob private constructor(parameters: Parameters) : BaseJob(paramet
     deleteExistingDownloadedApks(context)
 
     val downloadRequest = DownloadManager.Request(Uri.parse(uri)).apply {
-      setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
+      // Fork: asking for Wi-Fi by name leaves the download waiting forever while a VPN is on, even over Wi-Fi
+      setAllowedOverMetered(false)
       setTitle("Downloading ${context.getString(R.string.app_name)} update")
       setDescription("Downloading ${context.getString(R.string.app_name)} $versionName")
       setDestinationInExternalFilesDir(context, null, ApkUpdateStatus.FILE_NAME)

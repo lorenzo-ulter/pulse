@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.annotation.WorkerThread
 import androidx.core.content.pm.PackageInfoCompat
 import org.signal.appsettings.updates.AppUpdatesSettingsState.Status
+import org.signal.core.util.ServiceUtil
 import org.signal.core.util.getDownloadManager
 import org.signal.core.util.requireInt
 import org.signal.core.util.requireLong
@@ -69,6 +70,9 @@ object ApkUpdateStatus {
     return describe(info.versionName, PackageInfoCompat.getLongVersionCode(info))
   }
 
+  /** Whether there is a network that the update may use, which is one that does not cost anything. */
+  fun canDownload(context: Context): Boolean = !ServiceUtil.getConnectivityManager(context).isActiveNetworkMetered
+
   @WorkerThread
   fun read(context: Context): Status {
     val now = System.currentTimeMillis()
@@ -98,7 +102,7 @@ object ApkUpdateStatus {
           if (isNewer) Status.ReadyToInstall(version.name) else null
         }
         DownloadManager.STATUS_FAILED -> Status.DownloadFailed
-        DownloadManager.STATUS_PAUSED -> Status.WaitingForWifi
+        DownloadManager.STATUS_PAUSED -> if (canDownload(context)) Status.DownloadPaused else Status.WaitingForWifi
         else -> {
           val total = cursor.requireLong(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
           val done = cursor.requireLong(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)

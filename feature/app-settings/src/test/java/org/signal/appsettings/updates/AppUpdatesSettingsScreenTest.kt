@@ -96,6 +96,13 @@ class AppUpdatesSettingsScreenTest {
   }
 
   @Test
+  fun `a paused download says how to start it again`() {
+    setContent(createState().copy(status = AppUpdatesSettingsState.Status.DownloadPaused))
+
+    composeTestRule.onNodeWithText("Check for updates to start it again", substring = true).assertIsDisplayed()
+  }
+
+  @Test
   fun `clicking install on a downloaded update emits InstallClicked`() {
     setContent(createState().copy(status = AppUpdatesSettingsState.Status.ReadyToInstall("8.39.5 (Pulse 3)")))
 

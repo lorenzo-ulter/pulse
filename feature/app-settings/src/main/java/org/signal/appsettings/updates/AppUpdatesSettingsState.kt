@@ -30,6 +30,7 @@ data class AppUpdatesSettingsState(
     data object UpToDate : Status
     data object CheckFailed : Status
     data object WaitingForWifi : Status
+    data object DownloadPaused : Status
     data class Downloading(val percent: Int) : Status
     data object DownloadFailed : Status
     data class ReadyToInstall(val version: String) : Status
