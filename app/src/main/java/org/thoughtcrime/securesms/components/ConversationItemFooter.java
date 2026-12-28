@@ -1,13 +1,11 @@
 package org.thoughtcrime.securesms.components;
 
 import android.Manifest;
-import android.animation.Animator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.TypedArray;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,7 +16,6 @@ import android.widget.TextView;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.content.res.AppCompatResources;
 import androidx.constraintlayout.widget.ConstraintLayout;
 
 import com.airbnb.lottie.LottieAnimationView;
@@ -28,7 +25,6 @@ import com.airbnb.lottie.model.KeyPath;
 import org.signal.core.ui.view.Stub;
 import org.signal.core.util.concurrent.SignalExecutors;
 import org.thoughtcrime.securesms.R;
-import org.thoughtcrime.securesms.animation.AnimationCompleteListener;
 import org.thoughtcrime.securesms.conversation.ConversationItemDisplayMode;
 import org.thoughtcrime.securesms.conversation.v2.computed.FormattedDate;
 import org.thoughtcrime.securesms.database.SignalDatabase;
@@ -52,24 +48,17 @@ import java.util.concurrent.TimeUnit;
 
 public class ConversationItemFooter extends ConstraintLayout {
 
-  private TextView                    dateView;
-  private TextView                    simView;
-  private ExpirationTimerView         timerView;
-  private ImageView                   insecureIndicatorView;
-  private DeliveryStatusView          deliveryStatusView;
-  private ImageView                   pinnedView;
-  private Stub<ImageView>             starredStub;
-  private int                         iconColor;
-  private boolean                     onlyShowSendingStatus;
-  private TextView                    audioDuration;
-  private LottieAnimationView         revealDot;
-  private PlaybackSpeedToggleTextView playbackSpeedToggleTextView;
-  private boolean                     hasShrunkDate;
-
-  private OnTouchDelegateChangedListener onTouchDelegateChangedListener;
-
-  private final Rect speedToggleHitRect = new Rect();
-  private final int  touchTargetSize    = ViewUtil.dpToPx(48);
+  private TextView            dateView;
+  private TextView            simView;
+  private ExpirationTimerView timerView;
+  private ImageView           insecureIndicatorView;
+  private DeliveryStatusView  deliveryStatusView;
+  private ImageView           pinnedView;
+  private Stub<ImageView>     starredStub;
+  private int                 iconColor;
+  private boolean             onlyShowSendingStatus;
+  private TextView            audioDuration;
+  private LottieAnimationView revealDot;
 
   private long previousMessageId;
 
@@ -98,43 +87,22 @@ public class ConversationItemFooter extends ConstraintLayout {
 
     inflate(getContext(), R.layout.conversation_item_footer, this);
 
-    dateView                    = findViewById(R.id.footer_date);
-    simView                     = findViewById(R.id.footer_sim_info);
-    timerView                   = findViewById(R.id.footer_expiration_timer);
-    insecureIndicatorView       = findViewById(R.id.footer_insecure_indicator);
-    deliveryStatusView          = findViewById(R.id.footer_delivery_status);
-    pinnedView                  = findViewById(R.id.footer_pinned);
-    starredStub                 = new Stub<>((ViewStub) findViewById(R.id.footer_starred));
-    audioDuration               = findViewById(R.id.footer_audio_duration);
-    revealDot                   = findViewById(R.id.footer_revealed_dot);
-    playbackSpeedToggleTextView = findViewById(R.id.footer_audio_playback_speed_toggle);
+    dateView              = findViewById(R.id.footer_date);
+    simView               = findViewById(R.id.footer_sim_info);
+    timerView             = findViewById(R.id.footer_expiration_timer);
+    insecureIndicatorView = findViewById(R.id.footer_insecure_indicator);
+    deliveryStatusView    = findViewById(R.id.footer_delivery_status);
+    pinnedView            = findViewById(R.id.footer_pinned);
+    starredStub           = new Stub<>((ViewStub) findViewById(R.id.footer_starred));
+    audioDuration         = findViewById(R.id.footer_audio_duration);
+    revealDot             = findViewById(R.id.footer_revealed_dot);
 
     if (typedArray != null) {
-      int     mode       = typedArray.getInt(R.styleable.ConversationItemFooter_footer_mode, 0);
-      boolean isOutgoing = mode == 0;
-      if (isOutgoing) {
-        playbackSpeedToggleTextView.setTextColor(getResources().getColor(org.signal.core.ui.R.color.core_white));
-        playbackSpeedToggleTextView.setBackgroundTintList(AppCompatResources.getColorStateList(getContext(), R.color.transparent_white_20));
-      } else {
-        playbackSpeedToggleTextView.setTextColor(getResources().getColor(R.color.signal_text_secondary));
-        playbackSpeedToggleTextView.setBackgroundTintList(AppCompatResources.getColorStateList(getContext(), R.color.transparent_black_08));
-      }
-
       setTextColor(typedArray.getInt(R.styleable.ConversationItemFooter_footer_text_color, getResources().getColor(org.signal.core.ui.R.color.core_white)));
       setIconColor(typedArray.getInt(R.styleable.ConversationItemFooter_footer_icon_color, getResources().getColor(org.signal.core.ui.R.color.core_white)));
       setRevealDotColor(typedArray.getInt(R.styleable.ConversationItemFooter_footer_reveal_dot_color, getResources().getColor(org.signal.core.ui.R.color.core_white)));
       typedArray.recycle();
     }
-
-    dateView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-      if (oldLeft != left || oldRight != right) {
-        notifyTouchDelegateChanged(getPlaybackSpeedToggleTouchDelegateRect(), playbackSpeedToggleTextView);
-      }
-    });
-  }
-
-  public void setOnTouchDelegateChangedListener(@Nullable OnTouchDelegateChangedListener onTouchDelegateChangedListener) {
-    this.onTouchDelegateChangedListener = onTouchDelegateChangedListener;
   }
 
   @Override
@@ -157,20 +125,6 @@ public class ConversationItemFooter extends ConstraintLayout {
   public void setAudioDuration(long totalDurationMillis, long currentPostionMillis) {
     long remainingSecs = Math.max(0, TimeUnit.MILLISECONDS.toSeconds(totalDurationMillis - currentPostionMillis));
     audioDuration.setText(getResources().getString(R.string.AudioView_duration, remainingSecs / 60, remainingSecs % 60));
-  }
-
-  public void setPlaybackSpeedListener(@Nullable PlaybackSpeedToggleTextView.PlaybackSpeedListener playbackSpeedListener) {
-    playbackSpeedToggleTextView.setPlaybackSpeedListener(playbackSpeedListener);
-  }
-
-  public void setAudioPlaybackSpeed(float playbackSpeed, boolean isPlaying) {
-    if (isPlaying) {
-      showPlaybackSpeedToggle();
-    } else {
-      hidePlaybackSpeedToggle();
-    }
-
-    playbackSpeedToggleTextView.setCurrentSpeed(playbackSpeed);
   }
 
   public void setTextColor(int color) {
@@ -227,78 +181,6 @@ public class ConversationItemFooter extends ConstraintLayout {
 
   public View getDateView() {
     return dateView;
-  }
-
-  private void notifyTouchDelegateChanged(@NonNull Rect rect, @NonNull View touchDelegate) {
-    if (onTouchDelegateChangedListener != null) {
-      onTouchDelegateChangedListener.onTouchDelegateChanged(rect, touchDelegate);
-    }
-  }
-
-  private void showPlaybackSpeedToggle() {
-    if (hasShrunkDate) {
-      return;
-    }
-
-    hasShrunkDate = true;
-
-    playbackSpeedToggleTextView.animate()
-                               .alpha(1f)
-                               .scaleX(1f)
-                               .scaleY(1f)
-                               .setDuration(150L)
-                               .setListener(new AnimationCompleteListener() {
-                                 @Override
-                                 public void onAnimationEnd(Animator animation) {
-                                   playbackSpeedToggleTextView.setClickable(true);
-                                 }
-                               });
-
-      ConstraintLayout.LayoutParams params = (ConstraintLayout.LayoutParams) dateView.getLayoutParams();
-      params.startToEnd = R.id.footer_audio_playback_speed_toggle;
-      params.constrainedWidth = true;
-      params.horizontalBias = 1f;
-      dateView.setLayoutParams(params);
-  }
-
-  private void hidePlaybackSpeedToggle() {
-    if (!hasShrunkDate) {
-      return;
-    }
-
-    hasShrunkDate = false;
-
-    playbackSpeedToggleTextView.animate()
-                               .alpha(0f)
-                               .scaleX(0.5f)
-                               .scaleY(0.5f)
-                               .setDuration(150L).setListener(new AnimationCompleteListener() {
-                                 @Override
-                                 public void onAnimationEnd(Animator animation) {
-                                   playbackSpeedToggleTextView.setClickable(false);
-                                   playbackSpeedToggleTextView.clearRequestedSpeed();
-                                 }
-                               });
-
-      ConstraintLayout.LayoutParams params = (ConstraintLayout.LayoutParams) dateView.getLayoutParams();
-      params.startToEnd = ConstraintLayout.LayoutParams.UNSET;
-      params.constrainedWidth = false;
-      params.horizontalBias = 0.5f;
-      dateView.setLayoutParams(params);
-  }
-
-  private @NonNull Rect getPlaybackSpeedToggleTouchDelegateRect() {
-    playbackSpeedToggleTextView.getHitRect(speedToggleHitRect);
-
-    int widthOffset  = (touchTargetSize - speedToggleHitRect.width()) / 2;
-    int heightOffset = (touchTargetSize - speedToggleHitRect.height()) / 2;
-
-    speedToggleHitRect.top -= heightOffset;
-    speedToggleHitRect.left -= widthOffset;
-    speedToggleHitRect.right += widthOffset;
-    speedToggleHitRect.bottom += heightOffset;
-
-    return speedToggleHitRect;
   }
 
   private void presentDate(@NonNull MessageRecord messageRecord, @NonNull Locale locale, @NonNull ConversationItemDisplayMode displayMode) {
@@ -480,20 +362,14 @@ public class ConversationItemFooter extends ConstraintLayout {
   private void showAudioDurationViews() {
     audioDuration.setVisibility(View.VISIBLE);
     revealDot.setVisibility(View.VISIBLE);
-    playbackSpeedToggleTextView.setVisibility(View.VISIBLE);
   }
 
   private void hideAudioDurationViews() {
     audioDuration.setVisibility(View.GONE);
     revealDot.setVisibility(View.GONE);
-    playbackSpeedToggleTextView.setVisibility(View.GONE);
   }
 
   private long buildMessageId(@NonNull MessageRecord record) {
     return record.isMms() ? -record.getId() : record.getId();
-  }
-
-  public interface OnTouchDelegateChangedListener {
-    void onTouchDelegateChanged(@NonNull Rect delegateRect, @NonNull View delegateView);
   }
 }

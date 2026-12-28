@@ -22,7 +22,6 @@ import org.signal.core.models.recipients.RecipientId
 import org.thoughtcrime.securesms.R
 import org.thoughtcrime.securesms.components.PlaybackSpeedToggleTextView
 import java.util.concurrent.TimeUnit
-import org.signal.core.ui.R as CoreUiR
 
 private const val ANIMATE_DURATION: Long = 150L
 private const val TO_PAUSE = 1
@@ -31,6 +30,8 @@ private const val TO_PLAY = -1
 /**
  * Renders a bar at the top of Conversation list and in a conversation to allow
  * playback manipulation of voice notes.
+ *
+ * Fork: not in the conversation that the voice note is in, where its own bubble does the same.
  */
 class VoiceNotePlayerView @JvmOverloads constructor(
   context: Context,
@@ -110,12 +111,8 @@ class VoiceNotePlayerView @JvmOverloads constructor(
       playPauseToggleView.addValueCallback(
         KeyPath("**"),
         LottieProperty.COLOR_FILTER,
-        LottieValueCallback(SimpleColorFilter(ContextCompat.getColor(context, CoreUiR.color.signal_colorOnSurface)))
+        LottieValueCallback(SimpleColorFilter(ContextCompat.getColor(context, R.color.glass_ink)))
       )
-    }
-
-    if (background != null) {
-      background.colorFilter = SimpleColorFilter(ContextCompat.getColor(context, R.color.voice_note_player_view_background))
     }
 
     contentDescription = context.getString(R.string.VoiceNotePlayerView__navigate_to_voice_message)

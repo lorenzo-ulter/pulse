@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Fork: a floating piece of glass. The margins are inside, so that nothing is left of them when the bar is hidden. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     tools:viewBindingIgnore="true"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:background="@color/voice_note_player_view_background">
+    android:layout_height="wrap_content">
 
     <org.thoughtcrime.securesms.components.voice.VoiceNotePlayerView
         android:id="@+id/voice_note_player_view"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="?selectableItemBackground" />
+        android:layout_height="44dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="2dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/glass_player_bar"
+        android:foreground="@drawable/glass_pane_ripple" />
 </FrameLayout>

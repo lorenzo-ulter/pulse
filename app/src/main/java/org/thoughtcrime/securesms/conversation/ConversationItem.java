@@ -43,7 +43,6 @@ import android.util.TypedValue;
 import android.view.GestureDetector;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
-import android.view.TouchDelegate;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewStub;
@@ -280,7 +279,6 @@ public final class ConversationItem extends RelativeLayout implements BindableCo
   private final QuotedIndicatorClickListener    quotedIndicatorClickListener    = new QuotedIndicatorClickListener();
   private final ScheduledIndicatorClickListener scheduledIndicatorClickListener = new ScheduledIndicatorClickListener();
   private final UrlClickListener                urlClickListener                = new UrlClickListener();
-  private final TouchDelegateChangedListener    touchDelegateChangedListener    = new TouchDelegateChangedListener();
   private final DoubleTapEditTouchListener      doubleTapEditTouchListener      = new DoubleTapEditTouchListener();
   private final GiftMessageViewCallback         giftMessageViewCallback         = new GiftMessageViewCallback();
   private final PaymentTombstoneClickListener   paymentTombstoneClickListener   = new PaymentTombstoneClickListener();
@@ -388,7 +386,6 @@ public final class ConversationItem extends RelativeLayout implements BindableCo
     bodyText.setOnTouchListener(doubleTapEditTouchListener);
     bodyText.setOnLongClickListener(passthroughClickListener);
     bodyText.setOnClickListener(passthroughClickListener);
-    footer.setOnTouchDelegateChangedListener(touchDelegateChangedListener);
   }
 
   @Override
@@ -1342,7 +1339,9 @@ public final class ConversationItem extends RelativeLayout implements BindableCo
       eventListener.onUnregisterVoiceNoteCallbacks(audioViewStub.get().getPlaybackStateObserver());
     }
 
-    footer.setPlaybackSpeedListener(null);
+    if (audioViewStub.resolved()) {
+      audioViewStub.get().setPlaybackSpeedListener(null);
+    }
 
     if (isViewOnceMessage(messageRecord) && !messageRecord.isRemoteDelete()) {
       revealableStub.get().setVisibility(VISIBLE);
@@ -1468,6 +1467,7 @@ public final class ConversationItem extends RelativeLayout implements BindableCo
       audioViewStub.get().setAudio(Objects.requireNonNull(((MmsMessageRecord) messageRecord).getSlideDeck().getAudioSlide()), new AudioViewCallbacks(), showControls, true);
       audioViewStub.get().setDownloadClickListener(singleDownloadClickListener);
       audioViewStub.get().setOnLongClickListener(passthroughClickListener);
+      audioViewStub.get().setPlaybackSpeedListener(new AudioPlaybackSpeedToggleListener());
 
       if (eventListener != null) {
         Log.d(TAG, "setMediaAttributes: registered listener for audio slide " + audioViewStub.get().getAudioSlideUri());
@@ -1479,7 +1479,6 @@ public final class ConversationItem extends RelativeLayout implements BindableCo
       ViewUtil.updateLayoutParams(bodyText, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       ViewUtil.updateLayoutParamsIfNonNull(groupSenderHolder, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 
-      footer.setPlaybackSpeedListener(new AudioPlaybackSpeedToggleListener());
       footer.setVisibility(VISIBLE);
     } else if (hasDocument(messageRecord)) {
       documentViewStub.get().setVisibility(View.VISIBLE);
@@ -3128,14 +3127,6 @@ public final class ConversationItem extends RelativeLayout implements BindableCo
     }
   }
 
-  private final class TouchDelegateChangedListener implements ConversationItemFooter.OnTouchDelegateChangedListener {
-    @Override
-    public void onTouchDelegateChanged(@NonNull Rect delegateRect, @NonNull View delegateView) {
-      offsetDescendantRectToMyCoords(footer, delegateRect);
-      setTouchDelegate(new TouchDelegate(delegateRect, delegateView));
-    }
-  }
-
   private final class UrlClickListener implements UrlClickHandler {
 
     @Override
@@ -3209,7 +3200,7 @@ public final class ConversationItem extends RelativeLayout implements BindableCo
 
     @Override
     public void onSpeedChanged(float speed, boolean isPlaying) {
-      footer.setAudioPlaybackSpeed(speed, isPlaying);
+      // Fork: the audio view shows it.
     }
 
     @Override

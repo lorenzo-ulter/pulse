@@ -44,7 +44,7 @@ object TestMessages {
     return insertOutgoingMediaMessage(recipient = other, message = message, timestamp = timestamp)
   }
 
-  private fun insertOutgoingMediaMessage(recipient: Recipient, message: OutgoingMessage, timestamp: Long): Long {
+  fun insertOutgoingMediaMessage(recipient: Recipient, message: OutgoingMessage, timestamp: Long): Long {
     val insert = insertOutgoingMessage(recipient, message = message, timestamp = timestamp)
     setMessageMediaTransfered(insert)
 

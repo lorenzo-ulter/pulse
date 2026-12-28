@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork only -->
+<resources>
+    <!-- Wider than Signal's, so that the bars of the waveform do not run together when the playback speed is next to it -->
+    <dimen name="message_audio_width">248dp</dimen>
+</resources>

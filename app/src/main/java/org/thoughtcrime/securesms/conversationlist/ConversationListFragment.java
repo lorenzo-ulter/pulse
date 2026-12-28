@@ -909,6 +909,8 @@ public class ConversationListFragment extends MainFragment implements Conversati
     if (voiceNotePlayerView == null) {
       voiceNotePlayerView = voiceNotePlayerViewStub.get().findViewById(R.id.voice_note_player_view);
       voiceNotePlayerView.setListener(new VoiceNotePlayerViewListener());
+      // Fork: the first 12dp of the list fade out under the title, see glassBackdrop().
+      ViewUtil.setTopMargin(voiceNotePlayerView, ViewUtil.dpToPx(12));
     }
 
     return voiceNotePlayerView;

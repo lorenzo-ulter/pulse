@@ -31,5 +31,8 @@
 
     <!-- The message box and the round button next to it -->
     <dimen name="glass_compose_height">52dp</dimen>
+
+    <!-- The playback speed next to the waveform of a voice note -->
+    <dimen name="audio_speed_width">44dp</dimen>
     <string name="glass_message_hint" translatable="false">Message</string>
 </resources>

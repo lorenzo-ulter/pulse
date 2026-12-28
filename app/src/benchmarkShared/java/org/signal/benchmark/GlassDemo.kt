@@ -23,12 +23,18 @@ import org.thoughtcrime.securesms.database.model.databaseprotos.StoryTextPost
 import org.thoughtcrime.securesms.dependencies.AppDependencies
 import org.thoughtcrime.securesms.keyvalue.SignalStore
 import org.thoughtcrime.securesms.mms.IncomingMessage
+import org.thoughtcrime.securesms.mms.OutgoingMessage
 import org.thoughtcrime.securesms.mms.QuoteMissingState
 import org.thoughtcrime.securesms.mms.QuoteModel
 import org.thoughtcrime.securesms.profiles.ProfileName
 import org.thoughtcrime.securesms.recipients.Recipient
 import org.thoughtcrime.securesms.recipients.RecipientIds
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
@@ -75,6 +81,7 @@ object GlassDemo {
     SignalDatabase.messages.setAllMessagesRead()
     insertGroup()
     unread.forEach { (chat, id) -> insert(chat, Recipient.resolved(id)) }
+    insertVoiceNotes(Recipient.resolved(people[0]))
     // Reading everything goes by thread, and the calls above are newer than some of the chats.
     read.forEach { (_, id) -> SignalDatabase.threads.setRead(SignalDatabase.threads.getOrCreateThreadIdFor(Recipient.resolved(id))) }
 
@@ -153,16 +160,65 @@ object GlassDemo {
     )
 
     val bytes = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    return attachment(bytes, "image/jpeg", bitmap.width, bitmap.height)
+  }
+
+  private fun insertVoiceNotes(other: Recipient) {
+    val now = System.currentTimeMillis()
+    val received = now - 2.minutes.inWholeMilliseconds
+    SignalDatabase.messages.insertMessageInbox(
+      IncomingMessage(
+        type = MessageType.NORMAL,
+        from = other.id,
+        sentTimeMillis = received,
+        serverTimeMillis = received,
+        receivedTimeMillis = received,
+        attachments = listOf(voiceNote(seconds = 40, seed = 1))
+      ),
+      SignalDatabase.threads.getOrCreateThreadIdFor(other)
+    )
+
+    val sent = now - 1.minutes.inWholeMilliseconds
+    TestMessages.insertOutgoingMediaMessage(
+      recipient = other,
+      message = OutgoingMessage(recipient = other, attachments = listOf(voiceNote(seconds = 25, seed = 2)), timestamp = sent, isSecure = true),
+      timestamp = sent
+    )
+  }
+
+  /** A quiet hum with the rhythm of someone talking. */
+  private fun voiceNote(seconds: Int, seed: Int): Attachment {
+    val rate = 16_000
+    val samples = seconds * rate
+    val random = Random(seed)
+    val syllable = rate / 5
+    val volumes = FloatArray(samples / syllable + 2) { if (random.nextInt(6) == 0) 0.02f else 0.15f + 0.85f * random.nextFloat() }
+
+    val wav = ByteBuffer.allocate(44 + samples * 2).order(ByteOrder.LITTLE_ENDIAN)
+    wav.put("RIFF".toByteArray()).putInt(36 + samples * 2).put("WAVEfmt ".toByteArray())
+    wav.putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
+    wav.put("data".toByteArray()).putInt(samples * 2)
+    for (i in 0 until samples) {
+      val position = i / syllable
+      val step = (i % syllable) / syllable.toFloat()
+      val volume = volumes[position] * (1 - step) + volumes[position + 1] * step
+      wav.putShort((sin(2 * PI * 180 * i / rate) * volume * 6000).toInt().toShort())
+    }
+
+    return attachment(wav.array(), "audio/wav", 0, 0, voiceNote = true)
+  }
+
+  private fun attachment(bytes: ByteArray, contentType: String, width: Int, height: Int, voiceNote: Boolean = false): Attachment {
     return UriAttachment(
       dataUri = AppDependencies.blobs.forData(bytes).createForSingleSessionInMemory(),
-      contentType = "image/jpeg",
+      contentType = contentType,
       transferState = AttachmentTable.TRANSFER_PROGRESS_DONE,
       size = bytes.size.toLong(),
-      width = bitmap.width,
-      height = bitmap.height,
+      width = width,
+      height = height,
       fileName = null,
       fastPreflightId = null,
-      voiceNote = false,
+      voiceNote = voiceNote,
       borderless = false,
       videoGif = false,
       quote = false,

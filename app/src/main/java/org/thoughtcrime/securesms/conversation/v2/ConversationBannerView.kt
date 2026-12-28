@@ -124,13 +124,23 @@ class ConversationBannerView @JvmOverloads constructor(
     hide(reviewBannerStub)
   }
 
-  fun showVoiceNotePlayer(state: VoiceNotePlayerView.State, voiceNotePlayerViewListener: VoiceNotePlayerView.Listener) {
-    show(
-      stub = voiceNotePlayerStub
-    ) {
+  /** Called for every step of the playback. [onCreated] is only called the first time. */
+  fun showVoiceNotePlayer(state: VoiceNotePlayerView.State, voiceNotePlayerViewListener: VoiceNotePlayerView.Listener, onCreated: (VoiceNotePlayerView) -> Unit) {
+    val isNew = !voiceNotePlayerStub.resolved()
+
+    val bind: View.() -> Unit = {
       val playerView: VoiceNotePlayerView = findViewById(R.id.voice_note_player_view)
+      if (isNew) {
+        onCreated(playerView)
+      }
       playerView.listener = voiceNotePlayerViewListener
       playerView.setState(state)
+    }
+
+    if (voiceNotePlayerStub.isVisible) {
+      voiceNotePlayerStub.get().bind()
+    } else {
+      show(stub = voiceNotePlayerStub, bind = bind)
     }
   }
 

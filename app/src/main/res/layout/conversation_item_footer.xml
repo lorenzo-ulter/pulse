@@ -35,33 +35,6 @@
         app:lottie_rawRes="@raw/lottie_played"
         tools:visibility="visible" />
 
-    <org.thoughtcrime.securesms.components.PlaybackSpeedToggleTextView
-        android:id="@+id/footer_audio_playback_speed_toggle"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="16dp"
-        android:alpha="0"
-        android:background="@drawable/round_background"
-        android:fontFamily="@font/glass_sans_medium"
-        android:gravity="center"
-        android:lineSpacingExtra="1sp"
-        android:minWidth="30dp"
-        android:minHeight="20dp"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp"
-        android:textAppearance="@style/TextAppearance.Signal.Subtitle"
-        android:textColor="@color/core_white"
-        android:visibility="gone"
-        app:backgroundTint="@color/transparent_white_20"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@id/footer_pinned"
-        app:layout_constraintHorizontal_bias="0.0"
-        app:layout_constraintStart_toEndOf="@id/footer_revealed_dot"
-        app:layout_constraintTop_toTopOf="parent"
-        tools:alpha="1"
-        tools:text="1x"
-        tools:visibility="visible" />
-
     <ImageView
         android:id="@+id/footer_pinned"
         android:layout_width="wrap_content"

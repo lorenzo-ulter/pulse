@@ -1,5 +1,6 @@
 package org.thoughtcrime.securesms.components;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
@@ -11,6 +12,7 @@ import android.util.AttributeSet;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.SeekBar;
@@ -19,7 +21,9 @@ import android.widget.TextView;
 import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.drawable.DrawableCompat;
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator;
 import androidx.lifecycle.Observer;
 
 import com.airbnb.lottie.LottieAnimationView;
@@ -73,6 +77,13 @@ public final class AudioView extends FrameLayout {
 
   @Nullable private final TextView duration;
   @Nullable private final TextView fileName;
+
+  // Fork: the playback speed is next to the waveform, instead of in the footer of the message.
+  @Nullable private final View                        speedContainer;
+  @Nullable private final PlaybackSpeedToggleTextView speedLabel;
+  @Nullable private       ValueAnimator               speedAnimator;
+            private       boolean                     isSpeedVisible;
+            private       float                       speedReveal;
 
   @ColorInt private final int waveFormPlayedBarsColor;
   @ColorInt private final int waveFormUnplayedBarsColor;
@@ -137,6 +148,13 @@ public final class AudioView extends FrameLayout {
       this.seekBar           = findViewById(R.id.seek);
       this.duration          = findViewById(R.id.duration);
       this.fileName          = findViewById(R.id.file_name);
+      this.speedContainer    = findViewById(R.id.audio_speed);
+      this.speedLabel        = findViewById(R.id.audio_speed_label);
+
+      if (speedContainer != null && speedLabel != null) {
+        speedContainer.setOnClickListener(v -> speedLabel.performClick());
+        speedContainer.setOnLongClickListener(v -> performLongClick());
+      }
 
       lottieDirection = REVERSE;
       this.playPauseButton.setOnClickListener(new PlayPauseClickedListener());
@@ -187,6 +205,59 @@ public final class AudioView extends FrameLayout {
     downloadContainer.getBackground().setColorFilter(color, PorterDuff.Mode.SRC_IN);
   }
 
+  /** Fork: without a listener the speed is not shown. Set it before observing the playback, or a paused voice note does not show it. */
+  public void setPlaybackSpeedListener(@Nullable PlaybackSpeedToggleTextView.PlaybackSpeedListener listener) {
+    if (speedLabel != null) {
+      speedLabel.setPlaybackSpeedListener(listener);
+    }
+  }
+
+  private void setSpeedVisible(boolean visible, boolean animate) {
+    if (speedContainer == null || speedLabel == null || (isSpeedVisible == visible && animate)) {
+      return;
+    }
+
+    if (speedAnimator != null) {
+      speedAnimator.cancel();
+      speedAnimator = null;
+    }
+
+    if (!visible) {
+      speedLabel.clearRequestedSpeed();
+    }
+
+    isSpeedVisible = visible;
+    float target = visible ? 1f : 0f;
+
+    if (animate && isLaidOut()) {
+      speedAnimator = ValueAnimator.ofFloat(speedReveal, target);
+      speedAnimator.setDuration(200);
+      speedAnimator.setInterpolator(new FastOutSlowInInterpolator());
+      speedAnimator.addUpdateListener(animation -> setSpeedReveal((float) animation.getAnimatedValue()));
+      speedAnimator.start();
+    } else if (speedReveal != target) {
+      setSpeedReveal(target);
+    }
+  }
+
+  /** From 0, where the waveform has all of the width, to 1, where it has made room for the speed. */
+  private void setSpeedReveal(float reveal) {
+    speedReveal = reveal;
+
+    int                    fullWidth = getResources().getDimensionPixelSize(R.dimen.audio_speed_width);
+    ViewGroup.LayoutParams params    = speedContainer.getLayoutParams();
+    params.width = Math.round(fullWidth * reveal);
+    speedContainer.setLayoutParams(params);
+    speedContainer.setVisibility(reveal > 0f ? View.VISIBLE : View.GONE);
+
+    // It grows from the end, and so always fits in the width that there is, without being cut off.
+    speedLabel.setPivotX(fullWidth);
+    speedLabel.setPivotY(speedLabel.getLayoutParams().height / 2f);
+    speedLabel.setScaleX(reveal);
+    speedLabel.setScaleY(reveal);
+    speedLabel.setAlpha(reveal);
+  }
+
   public Observer<VoiceNotePlaybackState> getPlaybackStateObserver() {
     return playbackStateObserver;
   }
@@ -197,6 +268,10 @@ public final class AudioView extends FrameLayout {
                        final boolean forceHideDuration)
   {
     this.callbacks = callbacks;
+
+    if (audioSlide != null && !Objects.equals(audioSlide.getUri(), audio.getUri())) {
+      setSpeedVisible(false, false);
+    }
 
     if (duration != null) {
       duration.setVisibility(View.VISIBLE);
@@ -316,6 +391,20 @@ public final class AudioView extends FrameLayout {
                voiceNotePlaybackState.getPlayheadPositionMillis());
     onSpeedChanged(voiceNotePlaybackState.getUri(), voiceNotePlaybackState.getSpeed());
     onStart(voiceNotePlaybackState.getUri(), voiceNotePlaybackState.isPlaying(), voiceNotePlaybackState.isAutoReset());
+    presentSpeed(voiceNotePlaybackState);
+  }
+
+  /** Playing or paused halfway: when a voice note ends, the state is no longer about it. */
+  private void presentSpeed(@NonNull VoiceNotePlaybackState state) {
+    if (speedLabel == null) {
+      return;
+    }
+
+    boolean visible = speedLabel.getPlaybackSpeedListener() != null && isTarget(state.getUri()) && !state.isAutoReset();
+    setSpeedVisible(visible, true);
+    if (visible) {
+      speedLabel.setCurrentSpeed(state.getSpeed());
+    }
   }
 
   private void onDuration(@NonNull Uri uri, long durationMillis) {
@@ -405,6 +494,9 @@ public final class AudioView extends FrameLayout {
     this.seekBar.setClickable(clickable);
     this.seekBar.setOnTouchListener(clickable ? new LongTapAwareTouchListener() : new TouchIgnoringListener());
     this.downloadButton.setClickable(clickable);
+    if (speedContainer != null) {
+      this.speedContainer.setClickable(clickable);
+    }
   }
 
   @Override
@@ -447,6 +539,12 @@ public final class AudioView extends FrameLayout {
 
     if (this.fileName != null) {
       this.fileName.setTextColor(foregroundTint);
+    }
+
+    if (this.speedLabel != null) {
+      this.speedLabel.setTextColor(foregroundTint);
+      // Darker than the bubble under light text, and only a little under dark text, so that both stay readable.
+      this.speedLabel.setBackgroundTintList(ColorStateList.valueOf(ColorUtils.calculateLuminance(foregroundTint) > 0.4 ? 0x66000000 : 0x1A000000));
     }
 
     if (this.seekBar.getProgressDrawable() != null) {

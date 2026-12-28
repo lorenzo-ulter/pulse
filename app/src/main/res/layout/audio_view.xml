@@ -46,6 +46,30 @@
                 android:thumb="@drawable/audio_wave_thumb"
                 tools:progress="50" />
 
+            <!-- Fork: next to the waveform while the voice note plays. AudioView sets the width, so that the waveform makes room. -->
+            <FrameLayout
+                android:id="@+id/audio_speed"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/VoiceNotePlayerView__change_voice_message_speed"
+                android:visibility="gone"
+                tools:layout_width="@dimen/audio_speed_width"
+                tools:visibility="visible">
+
+                <org.thoughtcrime.securesms.components.PlaybackSpeedToggleTextView
+                    android:id="@+id/audio_speed_label"
+                    android:layout_width="@dimen/audio_speed_width"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center_vertical|end"
+                    android:background="@drawable/glass_speed_pill"
+                    android:fontFamily="@font/glass_sans_semibold"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textSize="13sp"
+                    tools:text="1x" />
+            </FrameLayout>
+
             <TextView
                 android:id="@+id/duration"
                 android:layout_width="wrap_content"

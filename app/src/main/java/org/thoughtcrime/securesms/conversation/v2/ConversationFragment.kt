@@ -1956,8 +1956,11 @@ class ConversationFragment :
     getVoiceNoteMediaController()
       .voiceNotePlayerViewState
       .observe(viewLifecycleOwner) { state: Optional<VoiceNotePlayerView.State> ->
-        if (state.isPresent) {
-          binding.conversationBanner.showVoiceNotePlayer(state.get(), voiceNotePlayerListener)
+        // Fork: in its own chat, the bubble of the voice note has all of the controls.
+        if (state.isPresent && state.get().threadId != viewModel.threadId) {
+          binding.conversationBanner.showVoiceNotePlayer(state.get(), voiceNotePlayerListener) { playerView ->
+            binding.conversationItemRecyclerFrame.frost(playerView, radius = 22f)
+          }
         } else {
           binding.conversationBanner.clearVoiceNotePlayer()
         }
