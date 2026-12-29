@@ -86,8 +86,8 @@ class ConversationActivityResultContracts(private val fragment: Fragment, privat
     mediaGalleryLauncher.launch(MediaSelectionInput(emptyList(), recipientId, text, isReply))
   }
 
-  fun launchCamera(recipientId: RecipientId, isReply: Boolean) {
-    cameraLauncher.launch(MediaSelectionInput(emptyList(), recipientId, null, isReply))
+  fun launchCamera(recipientId: RecipientId, text: CharSequence?, isReply: Boolean) {
+    cameraLauncher.launch(MediaSelectionInput(emptyList(), recipientId, text, isReply))
     fragment.requireActivity().overridePendingTransition(R.anim.camera_slide_from_bottom, R.anim.stationary)
   }
 
@@ -145,8 +145,8 @@ class ConversationActivityResultContracts(private val fragment: Fragment, privat
 
   private object MediaCapture : ActivityResultContract<MediaSelectionInput, MediaSendActivityResult?>() {
     override fun createIntent(context: Context, input: MediaSelectionInput): Intent {
-      val (_, recipientId, _, isReply) = input
-      return MediaSendLauncher.camera(context, recipientId, isReply)
+      val (_, recipientId, text, isReply) = input
+      return MediaSendLauncher.camera(context, recipientId, text, isReply)
     }
 
     override fun parseResult(resultCode: Int, intent: Intent?): MediaSendActivityResult? {

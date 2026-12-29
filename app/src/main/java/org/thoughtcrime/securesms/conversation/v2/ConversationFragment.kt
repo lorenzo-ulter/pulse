@@ -5819,7 +5819,7 @@ class ConversationFragment :
     override fun onQuickCameraToggleClicked() {
       val recipientId = viewModel.recipientSnapshot?.id ?: return
       composeText.clearFocus()
-      conversationActivityResultContracts.launchCamera(recipientId, inputPanel.quote.isPresent)
+      conversationActivityResultContracts.launchCamera(recipientId, composeText.textTrimmed, inputPanel.quote.isPresent)
     }
   }
 
@@ -5890,6 +5890,8 @@ class ConversationFragment :
       if (button != null) {
         when (button) {
           AttachmentKeyboardButton.GALLERY -> conversationActivityResultContracts.launchGallery(recipient.id, composeText.textTrimmed, inputPanel.quote.isPresent)
+
+          AttachmentKeyboardButton.CAMERA -> conversationActivityResultContracts.launchCamera(recipient.id, composeText.textTrimmed, inputPanel.quote.isPresent)
 
           AttachmentKeyboardButton.CONTACT -> conversationActivityResultContracts.launchSelectContact(recipient.id)
 

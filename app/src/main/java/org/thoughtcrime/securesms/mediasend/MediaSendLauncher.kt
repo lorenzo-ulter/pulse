@@ -44,6 +44,7 @@ object MediaSendLauncher {
   fun camera(
     context: Context,
     recipientId: RecipientId,
+    message: CharSequence?,
     isReply: Boolean
   ): Intent {
     return v3Intent(
@@ -52,6 +53,7 @@ object MediaSendLauncher {
         isCameraFirst = true,
         mode = MediaSendFlowActivityContract.Mode.SingleRecipient,
         recipientId = recipientId.toMediaRecipientId(),
+        initialMessage = message,
         isReply = isReply
       )
     )
