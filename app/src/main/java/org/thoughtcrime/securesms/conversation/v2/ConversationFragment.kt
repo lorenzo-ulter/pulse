@@ -255,7 +255,6 @@ import org.thoughtcrime.securesms.conversation.colors.RecyclerViewColorizer
 import org.thoughtcrime.securesms.conversation.drafts.DraftRepository
 import org.thoughtcrime.securesms.conversation.drafts.DraftRepository.ShareOrDraftData
 import org.thoughtcrime.securesms.conversation.drafts.DraftViewModel
-import org.thoughtcrime.securesms.conversation.mutiselect.ConversationItemAnimator
 import org.thoughtcrime.securesms.conversation.mutiselect.MultiselectItemDecoration
 import org.thoughtcrime.securesms.conversation.mutiselect.MultiselectPart
 import org.thoughtcrime.securesms.conversation.mutiselect.forward.MultiselectForwardBottomSheet
@@ -296,6 +295,9 @@ import org.thoughtcrime.securesms.dependencies.AppDependencies
 import org.thoughtcrime.securesms.events.GroupCallPeekEvent
 import org.thoughtcrime.securesms.giph.mp4.GiphyMp4SaveResult
 import org.thoughtcrime.securesms.giph.mp4.GiphyMp4ViewModel
+import org.thoughtcrime.securesms.glass.ChatItemAnimator
+import org.thoughtcrime.securesms.glass.MessageFlight
+import org.thoughtcrime.securesms.glass.TypingHandover
 import org.thoughtcrime.securesms.groups.GroupId
 import org.thoughtcrime.securesms.groups.GroupMigrationMembershipChange
 import org.thoughtcrime.securesms.groups.memberlabel.MemberLabelActivity
@@ -602,6 +604,9 @@ class ConversationFragment :
   private lateinit var scrollToPositionDelegate: ScrollToPositionDelegate
   private lateinit var adapter: ConversationAdapterV2
   private lateinit var typingIndicatorAdapter: ConversationTypingIndicatorAdapter
+  private lateinit var typingHandover: TypingHandover
+  private var newestMessageId: Long? = null
+  private lateinit var messageFlight: MessageFlight
   private lateinit var recyclerViewColorizer: RecyclerViewColorizer
   private lateinit var attachmentManager: AttachmentManager
   private lateinit var multiselectItemDecoration: MultiselectItemDecoration
@@ -1637,6 +1642,12 @@ class ConversationFragment :
         adapter.submitList(it) {
           scrollToPositionDelegate.notifyListCommitted()
           conversationItemDecorations.currentItems = it
+          val newest = it.firstOrNull() as? ConversationMessageElement
+          typingHandover.onMessagesChanged(newest)
+          if (newest?.conversationMessage?.messageRecord?.id != newestMessageId) {
+            newestMessageId = newest?.conversationMessage?.messageRecord?.id
+            inputPanel.releaseBox()
+          }
 
           if (firstRender) {
             firstRender = false
@@ -2027,30 +2038,20 @@ class ConversationFragment :
   }
 
   private fun presentTypingIndicator() {
-    var jumpToTypingIndicator = false
-
     typingIndicatorAdapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
       override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
         if (positionStart == 0 && itemCount == 1 && layoutManager.findFirstCompletelyVisibleItemPosition() == 0) {
-          if (jumpToTypingIndicator) {
-            scrollToBottom()
-          } else {
-            scrollToPositionDelegate.resetScrollPosition()
-          }
+          // Fork: the animator moves everything to its new place, scrolling there as well would move it twice.
+          scrollToBottom()
         }
       }
     })
 
     val typists = AppDependencies.typingStatusRepository.getTypists(args.threadId)
-    var isInitialState = typists.value != null
-
     typists.observe(viewLifecycleOwner) {
       val recipient = viewModel.recipientSnapshot ?: return@observe
 
-      jumpToTypingIndicator = isInitialState
-      isInitialState = false
-
-      typingIndicatorAdapter.setState(
+      typingHandover.onTypingChanged(
         ConversationTypingIndicatorAdapter.State(
           typists = it.typists,
           isGroupThread = recipient.isGroup,
@@ -2058,8 +2059,6 @@ class ConversationFragment :
           isReplacedByIncomingMessage = it.isReplacedByIncomingMessage
         )
       )
-
-      jumpToTypingIndicator = false
     }
   }
 
@@ -2780,6 +2779,7 @@ class ConversationFragment :
     )
 
     typingIndicatorAdapter = ConversationTypingIndicatorAdapter(Glide.with(this))
+    typingHandover = TypingHandover(viewLifecycleOwner.lifecycleScope, typingIndicatorAdapter::setState)
 
     scrollToPositionDelegate = ScrollToPositionDelegate(
       recyclerView = binding.conversationItemRecycler,
@@ -2815,20 +2815,23 @@ class ConversationFragment :
     val layoutTransitionListener = BubbleLayoutTransitionListener(binding.conversationItemRecycler)
     viewLifecycleOwner.lifecycle.addObserver(layoutTransitionListener)
 
-    binding.conversationItemRecycler.itemAnimator = ConversationItemAnimator(
-      isInMultiSelectMode = adapter.selectedItems::isNotEmpty,
-      shouldPlayMessageAnimations = {
-        animationsAllowed && scrollToPositionDelegate.isListCommitted() && binding.conversationItemRecycler.scrollState == RecyclerView.SCROLL_STATE_IDLE
-      },
-      isParentFilled = {
-        binding.conversationItemRecycler.canScrollVertically(1) || binding.conversationItemRecycler.canScrollVertically(-1)
-      },
-      shouldUseSlideAnimation = { viewHolder ->
-        true
-      }
-    )
-
     conversationHeaderPositionDecoration = ConversationHeaderPositionDecoration()
+
+    val listShift = { conversationHeaderPositionDecoration.translationFor(binding.conversationItemRecycler) }
+    messageFlight = MessageFlight(requireContext(), binding.conversationItemRecycler, viewModel::chatColorsSnapshot, listShift)
+    (binding.conversationItemRecyclerFrame.parent as ViewGroup).addView(messageFlight, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+
+    binding.conversationItemRecycler.itemAnimator = ChatItemAnimator(
+      list = binding.conversationItemRecycler,
+      flight = messageFlight,
+      canAnimate = {
+        animationsAllowed &&
+          scrollToPositionDelegate.isListCommitted() &&
+          binding.conversationItemRecycler.scrollState == RecyclerView.SCROLL_STATE_IDLE &&
+          adapter.selectedItems.isEmpty()
+      },
+      listShift = listShift
+    )
 
     val statusBarInset = ViewCompat.getRootWindowInsets(binding.root)?.getInsets(WindowInsetsCompat.Type.systemBars())?.top ?: 0
     conversationHeaderPositionDecoration.toolbarMargin = statusBarInset + resources.getDimensionPixelSize(R.dimen.signal_m3_toolbar_height) + 16.dp
@@ -3105,6 +3108,11 @@ class ConversationFragment :
         if (clearCompose) {
           AppDependencies.typingStatusSender.onTypingStopped(args.threadId)
           composeTextEventsListener?.typingStatusEnabled = false
+          val isPlainText = messageToEdit == null && quote == null && slideDeck == null && scheduledDate == -1L && contacts.isEmpty() && preUploadResults.isEmpty()
+          if (isPlainText) {
+            messageFlight.lift(composeText, binding.conversationInputPanel.composeBubble)
+          }
+          inputPanel.holdBox()
           composeText.setText("")
           composeTextEventsListener?.typingStatusEnabled = true
           attachmentManager.clear(Glide.with(this@ConversationFragment), false)

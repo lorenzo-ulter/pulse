@@ -8,7 +8,7 @@ package org.thoughtcrime.securesms.conversation.v2.items
 import android.animation.ValueAnimator
 import android.graphics.Rect
 import android.view.View
-import org.thoughtcrime.securesms.conversation.mutiselect.ConversationItemAnimator
+import org.thoughtcrime.securesms.glass.ChatSlide
 
 /**
  * Animates a bubble's bounds from where it was laid out to where it is laid out next, so that content changes on an
@@ -71,8 +71,8 @@ class V2BubbleBoundsAnimator(private val view: View) : View.OnLayoutChangeListen
     to.set(laidOut)
 
     animator = ValueAnimator.ofFloat(0f, 1f).apply {
-      duration = ConversationItemAnimator.SLIDE_DURATION
-      interpolator = ConversationItemAnimator.SLIDE_INTERPOLATOR
+      duration = ChatSlide.DURATION
+      interpolator = ChatSlide.INTERPOLATOR
       addUpdateListener { applyFraction(it.animatedFraction) }
       start()
     }

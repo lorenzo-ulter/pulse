@@ -45,8 +45,11 @@ class RecyclerViewColorizer(private val recyclerView: RecyclerView) {
       }
 
       for (i in 0 until parent.childCount) {
-        val holder = parent.getChildViewHolder(parent.getChildAt(i))
+        val child = parent.getChildAt(i)
+        val holder = parent.getChildViewHolder(child)
         if (holder is Colorizable) {
+          // A new message fades in, and its bubble with it.
+          val layer = if (child.alpha < 1f) c.saveLayerAlpha(null, (child.alpha * 255).toInt()) else null
           holder.getColorizerProjections(parent).use { list ->
             list.forEach { projection ->
               if (gradient != null) {
@@ -56,6 +59,7 @@ class RecyclerViewColorizer(private val recyclerView: RecyclerView) {
               }
             }
           }
+          layer?.let { c.restoreToCount(it) }
         }
       }
     }

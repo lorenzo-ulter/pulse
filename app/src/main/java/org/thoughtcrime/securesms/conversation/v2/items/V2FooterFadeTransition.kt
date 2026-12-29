@@ -6,7 +6,7 @@
 package org.thoughtcrime.securesms.conversation.v2.items
 
 import android.animation.LayoutTransition
-import org.thoughtcrime.securesms.conversation.mutiselect.ConversationItemAnimator
+import org.thoughtcrime.securesms.glass.ChatSlide
 
 /**
  * Fades out footer views as they are hidden, such as when a newer message is sent and the previous bubble drops its
@@ -20,8 +20,9 @@ class V2FooterFadeTransition : LayoutTransition() {
     disableTransitionType(CHANGING)
     setAnimateParentHierarchy(false)
 
-    setDuration(DISAPPEARING, 150)
+    // Gone before the text, which moves up to the edge of the bubble, gets to where this was.
+    setDuration(DISAPPEARING, 70)
     setStartDelay(DISAPPEARING, 0)
-    setInterpolator(DISAPPEARING, ConversationItemAnimator.SLIDE_INTERPOLATOR)
+    setInterpolator(DISAPPEARING, ChatSlide.INTERPOLATOR)
   }
 }

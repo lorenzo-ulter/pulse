@@ -64,6 +64,18 @@ class BenchmarkCommandReceiver : BroadcastReceiver() {
           pendingResult.finish()
         }.start()
       }
+      "glass-receive" -> {
+        // Fork: someone types for a while, and then the message arrives.
+        val pendingResult = goAsync()
+        Thread {
+          GlassDemo.receive(
+            threadId = intent.getLongExtra("thread", 1),
+            bodies = intent.getStringArrayExtra("bodies")?.toList().orEmpty(),
+            typing = intent.getLongExtra("typing", 0)
+          )
+          pendingResult.finish()
+        }.start()
+      }
       else -> Log.w(TAG, "Unknown command: $command")
     }
   }

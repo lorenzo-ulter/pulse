@@ -65,6 +65,7 @@ import org.thoughtcrime.securesms.mms.SlideDeck;
 import org.thoughtcrime.securesms.recipients.Recipient;
 import org.thoughtcrime.securesms.util.MessageRecordUtil;
 import org.signal.core.ui.util.ViewUtil;
+import org.thoughtcrime.securesms.glass.GlassBackdropLayout;
 import org.thoughtcrime.securesms.glass.RecordingWaveView;
 
 import java.util.Arrays;
@@ -83,6 +84,7 @@ public class InputPanel extends ConstraintLayout
 
   private static final long QUOTE_REVEAL_DURATION_MILLIS = 150;
   private static final int  FADE_TIME                    = 150;
+  private static final long LONGEST_BOX_HOLD_MILLIS      = 300;
 
   private RecyclerView          stickerSuggestion;
   private Stub<QuoteView>       quoteViewStub;
@@ -100,10 +102,13 @@ public class InputPanel extends ConstraintLayout
   private ImageView             editMessageThumbnail;
   private View                  editMessageTitle;
   private FrameLayout           composeTextContainer;
+  private View                  composeBubble;
 
   private MicrophoneRecorderView   microphoneRecorderView;
   private RecordTime               recordTime;
   private ValueAnimator            quoteAnimator;
+  private boolean                  isClearingQuote;
+  private boolean                  isBoxHeld;
   private ValueAnimator            editMessageAnimator;
   private ValueAnimator            editModeRevealAnimator;
   private float                    editModeReveal;
@@ -156,6 +161,7 @@ public class InputPanel extends ConstraintLayout
     this.mediaKeyboard          = findViewById(R.id.emoji_toggle);
     this.composeText            = findViewById(R.id.embedded_text_editor);
     this.composeTextContainer   = findViewById(R.id.embedded_text_editor_container);
+    this.composeBubble          = findViewById(R.id.compose_bubble);
     this.attachButton           = findViewById(R.id.inline_attachment_button);
     this.quickAudioToggle       = findViewById(R.id.quick_audio_toggle);
     this.buttonToggle           = findViewById(R.id.button_toggle);
@@ -268,6 +274,7 @@ public class InputPanel extends ConstraintLayout
       quoteAnimator.cancel();
     }
 
+    isClearingQuote = false;
     quoteAnimator = createHeightAnimator(quoteView, originalHeight, quoteView.getMeasuredHeight(), null);
 
     quoteAnimator.start();
@@ -293,9 +300,11 @@ public class InputPanel extends ConstraintLayout
       quoteAnimator.cancel();
     }
 
+    isClearingQuote = true;
     quoteAnimator = createHeightAnimator(quoteView, quoteView.getMeasuredHeight(), 0, new AnimationCompleteListener() {
       @Override
       public void onAnimationEnd(Animator animation) {
+        isClearingQuote = false;
         quoteView.dismiss();
 
         if (linkPreviewStub.getVisibility() == View.VISIBLE) {
@@ -305,11 +314,59 @@ public class InputPanel extends ConstraintLayout
       }
     });
 
-    quoteAnimator.start();
+    if (!isBoxHeld) {
+      quoteAnimator.start();
+    }
 
     if (listener != null) {
       listener.onQuoteCleared();
     }
+  }
+
+  /**
+   * Fork: keeps the message box as tall as it is while its contents go out, until {@link #releaseBox()}. One after the
+   * other, the chat would move down first and then up.
+   */
+  public void holdBox() {
+    isBoxHeld = true;
+    setBoxHeight(composeTextContainer.getMeasuredHeight());
+    removeCallbacks(releaseBox);
+    postDelayed(releaseBox, LONGEST_BOX_HOLD_MILLIS);
+  }
+
+  /**
+   * Fork: lets the box have its normal height again at once, in the same layout in which the message appears. What is
+   * drawn of it shrinks in step with the chat, without a layout for each frame.
+   */
+  public void releaseBox() {
+    removeCallbacks(releaseBox);
+    if (!isBoxHeld) {
+      return;
+    }
+    isBoxHeld = false;
+
+    int originalHeight = composeBubble.getHeight();
+    setBoxHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
+    if (isClearingQuote && !quoteAnimator.isStarted()) {
+      quoteAnimator.end();
+    }
+
+    composeBubble.addOnLayoutChangeListener(new OnLayoutChangeListener() {
+      @Override
+      public void onLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
+        v.removeOnLayoutChangeListener(this);
+        GlassBackdropLayout.shrinkPane(composeBubble, originalHeight - (bottom - top));
+      }
+    });
+    composeBubble.requestLayout();
+  }
+
+  private final Runnable releaseBox = this::releaseBox;
+
+  private void setBoxHeight(int height) {
+    ViewGroup.LayoutParams params = composeTextContainer.getLayoutParams();
+    params.height = height;
+    composeTextContainer.setLayoutParams(params);
   }
 
   private @NonNull QuoteView requireQuoteView() {
@@ -348,7 +405,7 @@ public class InputPanel extends ConstraintLayout
   }
 
   public Optional<QuoteModel> getQuote() {
-    if (!quoteViewStub.resolved()) {
+    if (!quoteViewStub.resolved() || isClearingQuote) {
       return Optional.empty();
     }
 
@@ -568,6 +625,10 @@ public class InputPanel extends ConstraintLayout
       clearQuote();
     }
     updateEditModeUi();
+
+    if (isBoxHeld) {
+      return;
+    }
 
     composeTextContainer.measure(0, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
 

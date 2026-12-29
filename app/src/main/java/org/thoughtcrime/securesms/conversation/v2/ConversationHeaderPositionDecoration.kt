@@ -50,24 +50,23 @@ class ConversationHeaderPositionDecoration : RecyclerView.ItemDecoration() {
   }
 
   override fun onDraw(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
-    val canScrollDown = parent.canScrollVertically(1)
-    canScrollDownAtLastDraw = canScrollDown
+    canScrollDownAtLastDraw = parent.canScrollVertically(1)
+    parent.translationY = translationFor(parent)
+  }
 
-    if (canScrollDown) {
-      parent.translationY = 0f
-      return
+  /** Fork: apart from [onDraw], so that the animation of the messages can allow for it before it is applied. */
+  fun translationFor(parent: RecyclerView): Float {
+    if (parent.canScrollVertically(1)) {
+      return 0f
     }
 
     val threadHeaderView: ConversationHeaderView = parent.children
       .filterIsInstance<ConversationHeaderView>()
-      .firstOrNull() ?: run {
-      parent.translationY = 0f
-      return
-    }
+      .firstOrNull() ?: return 0f
 
     parent.getDecoratedBoundsWithMargins(threadHeaderView, bounds)
     val margin = bounds.bottom - bounds.top - threadHeaderView.height
     val childTop: Int = threadHeaderView.top - margin
-    parent.translationY = min(0, -childTop).toFloat()
+    return min(0, -childTop).toFloat()
   }
 }

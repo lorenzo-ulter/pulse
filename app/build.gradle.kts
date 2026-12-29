@@ -37,7 +37,9 @@ val currentHotfixVersion = 0
 val maxHotfixVersions = 100
 
 // Fork only: goes up with every Pulse release, and back to 1 when the Signal version above does. It is the end of the version code.
-val pulseRevision = 6
+val pulseRevision = 7
+// Fork only: builds the demo app for one kind of phone, for trying things out quickly.
+val fastAbi: String? = providers.gradleProperty("fastAbi").orNull
 val pulsePageUrl = "https://github.com/lorenzo-ulter/pulse"
 
 // We don't want versions to ever end in 0 so that they don't conflict with nightly versions
@@ -347,13 +349,13 @@ android {
     buildConfigField("boolean", "LINK_DEVICE_UX_ENABLED", "false")
 
     ndk {
-      abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+      abiFilters += if (fastAbi != null) listOf(fastAbi) else listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
     }
     resourceConfigurations += listOf()
 
     splits {
       abi {
-        isEnable = !project.hasProperty("generateBaselineProfile")
+        isEnable = !project.hasProperty("generateBaselineProfile") && fastAbi == null
         reset()
         include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
         isUniversalApk = true
@@ -450,8 +452,8 @@ android {
     // Fork only: the benchmark build (made-up chats, network blocked) without minification, to look at the design.
     create("glassBenchmark") {
       initWith(getByName("benchmark"))
-      // Android runs debuggable apps much slower.
-      isDebuggable = false
+      // Android runs debuggable apps much slower, but they build several times faster: -PfastAbi=arm64-v8a (or x86_64).
+      isDebuggable = fastAbi != null
       isMinifyEnabled = false
       matchingFallbacks += "debug"
       applicationIdSuffix = ".glassdemo"

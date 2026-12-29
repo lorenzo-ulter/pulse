@@ -1,5 +1,6 @@
 package org.thoughtcrime.securesms.glass
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -32,6 +33,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.withClip
 import org.signal.core.ui.util.ViewUtil
 import org.thoughtcrime.securesms.R
+import kotlin.math.ceil
 
 /**
  * Fork only: the view version of [GlassBackdrop]. Holds the content that scrolls behind the frosted pieces of a screen
@@ -175,6 +177,9 @@ class GlassBackdropLayout @JvmOverloads constructor(
     private val blurRadius = ViewUtil.dpToPx(context, BLUR_RADIUS_DP)
     private val margin = blurRadius * 2
 
+    /** How far the pane reaches above its view, while it shrinks to it. */
+    var extraTop = 0f
+
     private val path = Path()
     private val rect = RectF()
     private val paneLocation = IntArray(2)
@@ -198,6 +203,7 @@ class GlassBackdropLayout @JvmOverloads constructor(
       if (bounds.isEmpty) return
 
       rect.set(bounds)
+      rect.top -= extraTop
       path.rewind()
       path.addRoundRect(rect, radius, radius, Path.Direction.CW)
 
@@ -218,15 +224,16 @@ class GlassBackdropLayout @JvmOverloads constructor(
       this@GlassBackdropLayout.getLocationInWindow(contentLocation)
 
       val width = bounds.width() + margin * 2
-      val height = bounds.height() + margin * 2
-      blur.setPosition(-margin, -margin, width - margin, height - margin)
+      val above = margin + ceil(extraTop).toInt()
+      val height = bounds.height() + above + margin
+      blur.setPosition(-margin, -above, width - margin, height - above)
       blur.setRenderEffect(RenderEffect.createBlurEffect(blurRadius.toFloat(), blurRadius.toFloat(), Shader.TileMode.DECAL))
 
       val recording = blur.beginRecording(width, height)
       try {
         recording.translate(
           (margin + contentLocation[0] - paneLocation[0]).toFloat(),
-          (margin + contentLocation[1] - paneLocation[1]).toFloat()
+          (above + contentLocation[1] - paneLocation[1]).toFloat()
         )
         recording.drawRenderNode(content)
       } finally {
@@ -251,6 +258,24 @@ class GlassBackdropLayout @JvmOverloads constructor(
   }
 
   companion object {
+    /** Draws a frosted [view] that just became [pixels] less tall as it was, and shrinks it to its new height from there. */
+    @JvmStatic
+    fun shrinkPane(view: View, pixels: Int) {
+      val pane = view.background as? GlassPaneDrawable ?: return
+      if (pixels <= 0) return
+
+      pane.extraTop = pixels.toFloat()
+      ValueAnimator.ofFloat(pixels.toFloat(), 0f).apply {
+        duration = ChatSlide.DURATION
+        interpolator = ChatSlide.INTERPOLATOR
+        addUpdateListener {
+          pane.extraTop = it.animatedValue as Float
+          view.invalidate()
+        }
+        start()
+      }
+    }
+
     const val PANE_SIZE_DP = 52
     const val PANE_RADIUS_DP = 26f
 

@@ -91,6 +91,36 @@ object GlassDemo {
     insertStory(people[1], "Zero wobble", 0xFF6B7F6A.toInt(), 0xFF232D25.toInt())
   }
 
+  /** Types for [typing] milliseconds, and then sends [bodies] a moment apart. The typing just ends if there are none. */
+  fun receive(threadId: Long, bodies: List<String>, typing: Long) {
+    val chat = SignalDatabase.threads.getRecipientForThreadId(threadId) ?: return
+    val from = if (chat.isGroup) Recipient.resolved(RecipientIds.from(Harness.otherClients[0].serviceId)) else chat
+    val typists = AppDependencies.typingStatusRepository
+
+    if (typing > 0) {
+      typists.onTypingStarted(AppDependencies.application, threadId, from, 1)
+      Thread.sleep(typing)
+      typists.onTypingStopped(threadId, from, 1, bodies.isNotEmpty())
+    }
+
+    bodies.forEachIndexed { i, body ->
+      if (i > 0) Thread.sleep(150)
+      val now = System.currentTimeMillis()
+      SignalDatabase.messages.insertMessageInbox(
+        IncomingMessage(
+          type = MessageType.NORMAL,
+          from = from.id,
+          sentTimeMillis = now,
+          serverTimeMillis = now,
+          receivedTimeMillis = now,
+          groupId = if (chat.isGroup) chat.requireGroupId() else null,
+          body = body
+        ),
+        threadId
+      )
+    }
+  }
+
   /** A group with a photo from each side, a reply, a link and a long message. */
   private fun insertGroup() {
     val group = Recipient.externalGroupExact(TestUsers.setupGroup(title = "Cabin weekend"))

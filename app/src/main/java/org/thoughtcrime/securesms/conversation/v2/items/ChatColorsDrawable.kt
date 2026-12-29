@@ -6,8 +6,10 @@
 package org.thoughtcrime.securesms.conversation.v2.items
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.PointF
@@ -76,6 +78,35 @@ class ChatColorsDrawable(
       }
     }
   }
+
+  /** Fork: the corners as set with [setCorners], in the order that a [Path] takes them. */
+  val cornerRadii: FloatArray
+    get() = corners
+
+  /**
+   * Fork: draws the colors in another shape and place, for a bubble that is on its way to where it belongs.
+   *
+   * @param maskX Where the area that the gradient covers begins on [canvas].
+   */
+  fun drawShape(canvas: Canvas, shape: Path, alpha: Float, maskX: Float, maskY: Float) {
+    val chatColors = getChatColors() ?: return
+    val mask = getMask()
+
+    if (chatColors.isGradient() && mask != null) {
+      val layer = if (alpha < 1f) canvas.saveLayerAlpha(null, (alpha * 255).toInt()) else canvas.save()
+      canvas.clipPath(shape)
+      canvas.translate(maskX, maskY)
+      mask.draw(canvas)
+      canvas.restoreToCount(layer)
+    } else {
+      val color = chatColors.asSingleColor()
+      shapePaint.color = color
+      shapePaint.alpha = (Color.alpha(color) * alpha).toInt()
+      canvas.drawPath(shape, shapePaint)
+    }
+  }
+
+  private val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
   override fun setAlpha(alpha: Int) = Unit
 

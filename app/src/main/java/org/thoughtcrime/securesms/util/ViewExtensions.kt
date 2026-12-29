@@ -89,6 +89,13 @@ fun View.drawAsTopItemDecoration(canvas: Canvas, parent: View, child: View, offs
   val left = parent.left
   val top = child.y.toInt() - height - offset
   canvas.translate(left.toFloat(), top.toFloat())
-  draw(canvas)
+  if (child.alpha < 1f) {
+    // Fork: a new message fades in, and what is above it as well.
+    canvas.saveLayerAlpha(null, (child.alpha * 255).toInt())
+    draw(canvas)
+    canvas.restore()
+  } else {
+    draw(canvas)
+  }
   canvas.restore()
 }
