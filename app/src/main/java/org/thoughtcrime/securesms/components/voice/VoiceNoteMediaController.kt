@@ -64,21 +64,22 @@ class VoiceNoteMediaController(val activity: FragmentActivity, private var postp
       }
       .distinctUntilChanged()
 
-    val resolvedTitle: LiveData<String?> = recipientPair.switchMap { pair ->
+    val resolvedTitle: LiveData<Optional<String>> = recipientPair.switchMap { pair ->
       if (pair != null) {
         val sender = Recipient.live(pair.first)
         val threadRecipient = Recipient.live(pair.second)
         LiveDataUtil.combineLatest(
           sender.liveDataResolved,
           threadRecipient.liveDataResolved
-        ) { s: Recipient, t: Recipient -> VoiceNoteMediaItemFactory.getTitle(activity, s, t, null) }
+        ) { s: Recipient, t: Recipient -> Optional.of(VoiceNoteMediaItemFactory.getTitle(activity, s, t, null)) }
       } else {
-        DefaultValueLiveData<String?>(null)
+        DefaultValueLiveData<Optional<String>>(Optional.empty())
       }
     }
 
-    voiceNotePlayerViewState = LiveDataUtil.combineLatest(voiceNotePlaybackState, resolvedTitle) { state, displayName ->
+    voiceNotePlayerViewState = LiveDataUtil.combineLatest(voiceNotePlaybackState, resolvedTitle) { state, displayNameOpt ->
       val clipType = state.clipType
+      val displayName = displayNameOpt.orElse(null)
       if (clipType is VoiceNotePlaybackState.ClipType.Message && displayName != null) {
         Optional.of(
           VoiceNotePlayerView.State(

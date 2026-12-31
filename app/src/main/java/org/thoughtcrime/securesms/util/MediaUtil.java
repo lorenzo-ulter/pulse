@@ -551,7 +551,7 @@ public class MediaUtil {
     MediaMetadataRetriever mediaMetadataRetriever = new MediaMetadataRetriever();
     try {
       MediaMetadataRetrieverUtil.setDataSource(mediaMetadataRetriever, dataSource);
-      if (Build.VERSION.SDK_INT >= 27) {
+      if (android.os.Build.VERSION.SDK_INT >= 27) {
         return mediaMetadataRetriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512);
       }
       return mediaMetadataRetriever.getFrameAtTime(timeUs);

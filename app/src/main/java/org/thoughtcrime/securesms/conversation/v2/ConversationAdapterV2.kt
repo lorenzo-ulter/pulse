@@ -168,8 +168,8 @@ class ConversationAdapterV2(
 
   override fun onViewRecycled(holder: MappingViewHolder<*>) {
     when (holder) {
-      is ConversationViewHolder -> holder.bindable.unbind()
-      is V2ConversationItemTextOnlyViewHolder -> holder.unbind()
+      is ConversationViewHolder<*> -> holder.bindable.unbind()
+      is V2ConversationItemTextOnlyViewHolder<*> -> holder.unbind()
     }
   }
 
@@ -589,8 +589,8 @@ class ConversationAdapterV2(
       if (isParentInScroll != oldState) {
         for (i in 0 until recyclerView.childCount) {
           when (val holder = recyclerView.getChildViewHolder(recyclerView.getChildAt(i))) {
-            is ConversationViewHolder -> holder.bindable.setParentScrolling(isParentInScroll)
-            is V2ConversationItemTextOnlyViewHolder -> holder.setParentScrolling(isParentInScroll)
+            is ConversationViewHolder<*> -> holder.bindable.setParentScrolling(isParentInScroll)
+            is V2ConversationItemTextOnlyViewHolder<*> -> holder.setParentScrolling(isParentInScroll)
           }
         }
       }

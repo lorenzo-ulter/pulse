@@ -274,7 +274,7 @@ public class SearchRepository {
     }
 
     List<MessageResult> results = new ArrayList<>();
-    Map<Long, Recipient> threadRecipientCache = new HashMap<>();
+    Map<Long, Recipient> threadRecipientCache = new java.util.HashMap<>();
 
     try (MessageTable.Reader reader = messageTable.getMessages(mentionQueryResults.keySet())) {
       for (MessageRecord record : reader) {
