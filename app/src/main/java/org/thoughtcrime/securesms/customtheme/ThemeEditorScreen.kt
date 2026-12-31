@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
@@ -107,6 +108,9 @@ private class Look(val theme: CustomTheme, dark: Boolean) {
   val background = color(CoreUiR.color.signal_colorBackground)
   val pane = color(R.color.glass_pane).compositeOver(background)
   val line = color(R.color.glass_line).compositeOver(pane)
+
+  /** Stands for the light on the edge of dark glass, and for the shadow around light glass. */
+  val glow = if (dark) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.12f), Color.Transparent, Color.White.copy(alpha = 0.16f))) else SolidColor(line)
   val ink = color(R.color.glass_ink)
   val dim = color(R.color.glass_dim)
   val accent = color(R.color.glass_solid)
@@ -308,7 +312,7 @@ private fun Preview(
           .weight(1f)
           .height(44.dp)
           .background(look.pane, CircleShape)
-          .border(1.dp, look.line, CircleShape)
+          .border(1.dp, look.glow, CircleShape)
           .padding(horizontal = 16.dp)
       ) {
         Text(text = "Message", color = look.dim, fontFamily = GlassSans, fontSize = 15.sp)
@@ -485,7 +489,7 @@ private fun PresetCard(
             .weight(1f)
             .height(18.dp)
             .background(look.pane, CircleShape)
-            .border(1.dp, look.line, CircleShape)
+            .border(1.dp, look.glow, CircleShape)
         )
         Box(
           Modifier

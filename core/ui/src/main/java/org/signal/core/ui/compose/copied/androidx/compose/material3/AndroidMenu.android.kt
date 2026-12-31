@@ -31,6 +31,7 @@ internal fun DropdownMenu(
   modifier: Modifier = Modifier,
   offset: DpOffset = DpOffset(0.dp, 0.dp),
   properties: PopupProperties = PopupProperties(focusable = true),
+  surfaceModifier: Modifier? = null,
   content: @Composable ColumnScope.() -> Unit
 ) {
   val expandedStates = remember { MutableTransitionState(false) }
@@ -54,6 +55,7 @@ internal fun DropdownMenu(
       DropdownMenuContent(
         expandedStates = expandedStates,
         transformOriginState = transformOriginState,
+        surfaceModifier = surfaceModifier,
         modifier = modifier,
         content = content
       )

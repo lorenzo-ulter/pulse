@@ -79,6 +79,7 @@ class AppearanceSettingsScreenTest {
   fun `clicking chat color and wallpaper emits ChatColorAndWallpaperClicked`() {
     setContent(AppearanceSettingsState())
 
+    scrollTo(AppearanceSettingsTestTags.ROW_CHAT_COLOR_AND_WALLPAPER)
     composeTestRule.onNodeWithTag(AppearanceSettingsTestTags.ROW_CHAT_COLOR_AND_WALLPAPER).performClick()
 
     assertThat(events).containsExactly(AppearanceSettingsEvent.ChatColorAndWallpaperClicked)
@@ -88,6 +89,7 @@ class AppearanceSettingsScreenTest {
   fun `clicking app icon emits AppIconClicked`() {
     setContent(AppearanceSettingsState(isAppIconSupported = true))
 
+    scrollTo(AppearanceSettingsTestTags.ROW_APP_ICON)
     composeTestRule.onNodeWithTag(AppearanceSettingsTestTags.ROW_APP_ICON).performClick()
 
     assertThat(events).containsExactly(AppearanceSettingsEvent.AppIconClicked)
@@ -112,21 +114,23 @@ class AppearanceSettingsScreenTest {
   }
 
   @Test
-  fun `navigation bar size row shows the current size`() {
-    setContent(AppearanceSettingsState(isCompactNavigationBar = true))
+  fun `the switches of the glass say what they were turned to`() {
+    setContent(AppearanceSettingsState(isGlassBlurEnabled = true, isContourGlowEnabled = false))
 
-    scrollTo(AppearanceSettingsTestTags.ROW_NAVIGATION_BAR_SIZE)
-    composeTestRule.onNodeWithText("Compact").assertIsDisplayed()
+    scrollTo(AppearanceSettingsTestTags.ROW_GLASS_BLUR)
+    composeTestRule.onNodeWithTag(AppearanceSettingsTestTags.ROW_GLASS_BLUR).performClick()
+    scrollTo(AppearanceSettingsTestTags.ROW_CONTOUR_GLOW)
+    composeTestRule.onNodeWithTag(AppearanceSettingsTestTags.ROW_CONTOUR_GLOW).performClick()
+
+    assertThat(events).containsExactly(AppearanceSettingsEvent.GlassBlurToggled(false), AppearanceSettingsEvent.ContourGlowToggled(true))
   }
 
   @Test
-  fun `clicking navigation bar size emits NavigationBarSizeClicked`() {
+  fun `there is no row for the navigation bar size`() {
     setContent(AppearanceSettingsState())
 
-    scrollTo(AppearanceSettingsTestTags.ROW_NAVIGATION_BAR_SIZE)
-    composeTestRule.onNodeWithTag(AppearanceSettingsTestTags.ROW_NAVIGATION_BAR_SIZE).performClick()
-
-    assertThat(events).containsExactly(AppearanceSettingsEvent.NavigationBarSizeClicked)
+    scrollTo(AppearanceSettingsTestTags.ROW_MESSAGE_FONT_SIZE)
+    composeTestRule.onNodeWithText("Navigation bar size").assertDoesNotExist()
   }
 
   @Test

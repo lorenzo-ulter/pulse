@@ -5,6 +5,7 @@
 
 package org.signal.core.ui.compose
 
+import android.view.View
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -31,7 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -47,6 +50,12 @@ import org.signal.core.ui.compose.theme.SignalTheme
  * Properly styled dropdown menus and items.
  */
 object DropdownMenus {
+  /**
+   * Fork: draws the background of every menu, set by the app. It gets the view the menu belongs to, and whether the menu
+   * is dark.
+   */
+  var glass: (Modifier.(anchor: View, dark: Boolean) -> Modifier)? = null
+
   /**
    * Properly styled dropdown menu
    */
@@ -84,7 +93,11 @@ object DropdownMenus {
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable ColumnScope.() -> Unit
   ) {
-    MaterialTheme(shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(18.dp))) {
+    val glass = glass
+    val anchor = LocalView.current
+    val surface = SignalTheme.colors.colorSurface2
+
+    MaterialTheme(shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(if (glass != null) 28.dp else 18.dp))) {
       DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
@@ -93,8 +106,9 @@ object DropdownMenus {
           y = offsetY
         ),
         content = content,
+        surfaceModifier = if (glass != null) Modifier.glass(anchor, surface.luminance() < 0.5f) else null,
         modifier = modifier
-          .background(SignalTheme.colors.colorSurface2)
+          .then(if (glass != null) Modifier.padding(vertical = 8.dp) else Modifier.background(surface))
           .widthIn(min = 220.dp)
           .padding(contentPadding)
       )

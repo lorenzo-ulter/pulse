@@ -6,9 +6,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupWindow
-import androidx.core.content.ContextCompat
 import org.signal.core.ui.util.ViewUtil
 import org.thoughtcrime.securesms.R
+import org.thoughtcrime.securesms.glass.GlassMenuDrawable
 
 /**
  * A custom context menu that will show next to an anchor view and display several options. Basically a PopupMenu with custom UI and positioning rules.
@@ -40,7 +40,7 @@ class SignalContextMenu private constructor(
   )
 
   init {
-    setBackgroundDrawable(ContextCompat.getDrawable(context, R.drawable.signal_context_menu_background))
+    setBackgroundDrawable(GlassMenuDrawable(anchor))
     inputMethodMode = INPUT_METHOD_NOT_NEEDED
 
     isFocusable = true
@@ -49,7 +49,7 @@ class SignalContextMenu private constructor(
       setOnDismissListener { onDismiss.run() }
     }
 
-    elevation = 20f
+    elevation = context.resources.getDimension(R.dimen.glass_menu_elevation)
 
     contextMenuList.setItems(items)
   }

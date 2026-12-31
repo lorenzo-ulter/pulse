@@ -77,6 +77,7 @@ import org.thoughtcrime.securesms.dependencies.AppDependencies;
 import org.thoughtcrime.securesms.dependencies.AppRemoteConfigDependencies;
 import org.thoughtcrime.securesms.dependencies.ApplicationDependencyProvider;
 import org.thoughtcrime.securesms.gcm.FcmFetchManager;
+import org.thoughtcrime.securesms.glass.GlassMenuDrawable;
 import org.thoughtcrime.securesms.glide.SignalGlideComponents;
 import org.thoughtcrime.securesms.jobmanager.impl.SealedSenderConstraint;
 import org.thoughtcrime.securesms.jobs.AccountConsistencyWorkerJob;
@@ -219,6 +220,7 @@ public class ApplicationContext extends Application implements AppForegroundObse
               .addBlocking("message-retriever", this::initializeMessageRetrieval)
               .addBlocking("dynamic-theme", () -> DynamicTheme.setDefaultDayNightMode(this))
               .addBlocking("custom-theme", () -> CustomThemes.INSTANCE.initialize(this))
+              .addBlocking("glass-menus", GlassMenuDrawable::useInCompose)
               .addBlocking("proxy-init", () -> {
                 if (SignalStore.proxy().isProxyEnabled()) {
                   Log.w(TAG, "Proxy detected. Enabling Conscrypt.setUseEngineSocketByDefault()");

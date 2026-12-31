@@ -428,6 +428,10 @@
     <string name="preferences__dark_theme">Dark</string>
     <!-- Fork only -->
     <string name="preferences__theme_editor" translatable="false">Theme editor</string>
+    <string name="preferences__glass_blur" translatable="false">Blur</string>
+    <string name="preferences__glass_blur_summary" translatable="false">Floating buttons and bars show what is behind them, blurred</string>
+    <string name="preferences__contour_glow" translatable="false">Contour glow</string>
+    <string name="preferences__contour_glow_summary" translatable="false">Soft light along the edge of floating buttons and bars</string>
     <string name="preferences__chat_color_and_wallpaper">Chat color &amp; wallpaper</string>
     <!-- Clickable settings text allowing the user to change the icon visible on their phone\'s home screen. -->
     <string name="preferences__app_icon">App Icon</string>

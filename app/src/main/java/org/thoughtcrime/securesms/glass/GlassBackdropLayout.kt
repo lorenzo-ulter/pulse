@@ -14,7 +14,6 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
@@ -54,6 +53,7 @@ class GlassBackdropLayout @JvmOverloads constructor(
 
   private val backdrop: Backdrop? = if (Build.VERSION.SDK_INT >= 31) Backdrop() else null
   private val panes = mutableListOf<View>()
+  private var glass = FrostedGlass(context)
   private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
 
   init {
@@ -63,6 +63,11 @@ class GlassBackdropLayout @JvmOverloads constructor(
   /** Makes [view] a frosted piece of glass. */
   fun frost(view: View, radius: Float = PANE_RADIUS_DP) {
     view.background = GlassPaneDrawable(view, ViewUtil.dpToPx(context, radius.toInt()).toFloat())
+    // For the light and the shadow around it. An elevation would lift it above what is drawn on it.
+    (view.parent as? ViewGroup)?.let {
+      it.clipChildren = false
+      it.clipToPadding = false
+    }
     if (view !in panes) {
       panes += view
     }
@@ -136,7 +141,11 @@ class GlassBackdropLayout @JvmOverloads constructor(
   override fun dispatchDraw(canvas: Canvas) {
     val height = height + spaceBelow
 
-    if (Build.VERSION.SDK_INT >= 31 && backdrop != null && canvas.isHardwareAccelerated) {
+    if (glass.style != GlassOptionsStore.get(context)) {
+      glass = FrostedGlass(context)
+    }
+
+    if (Build.VERSION.SDK_INT >= 31 && backdrop != null && glass.canBlur && canvas.isHardwareAccelerated) {
       backdrop.record(width, height) { super.dispatchDraw(it) }
       canvas.drawRenderNode(backdrop.content)
     } else {
@@ -174,27 +183,20 @@ class GlassBackdropLayout @JvmOverloads constructor(
 
   private inner class GlassPaneDrawable(private val pane: View, private val radius: Float) : Drawable() {
     private val blur: RenderNode? = if (Build.VERSION.SDK_INT >= 31) blurNode() else null
-    private val blurRadius = ViewUtil.dpToPx(context, BLUR_RADIUS_DP)
-    private val margin = blurRadius * 2
+
+    /** The size and the glass that [blur] has its effect for. */
+    private val effectRect = RectF()
+    private var effectGlass: FrostedGlass? = null
 
     /** How far the pane reaches above its view, while it shrinks to it. */
     var extraTop = 0f
 
-    private val path = Path()
     private val rect = RectF()
+    private val path = Path()
     private val paneLocation = IntArray(2)
     private val contentLocation = IntArray(2)
 
     private val erasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
-    private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.STROKE
-      strokeWidth = ViewUtil.dpToPx(context, 2).toFloat()
-      color = ContextCompat.getColor(context, R.color.glass_line)
-    }
-
-    private val tint = ContextCompat.getColor(context, R.color.glass_pane_chat)
-    private val tintWithoutBlur = ContextCompat.getColor(context, R.color.glass_pane_no_blur)
 
     @RequiresApi(31)
     private fun blurNode() = RenderNode("glass pane")
@@ -205,29 +207,37 @@ class GlassBackdropLayout @JvmOverloads constructor(
       rect.set(bounds)
       rect.top -= extraTop
       path.rewind()
-      path.addRoundRect(rect, radius, radius, Path.Direction.CW)
+      path.addRoundRect(rect, paneRadius, paneRadius, Path.Direction.CW)
+      glass.drawShadow(canvas, rect, paneRadius, path)
 
-      val blurred = Build.VERSION.SDK_INT >= 31 && drawBlur(canvas)
-
-      tintPaint.color = if (blurred) tint else tintWithoutBlur
-      canvas.drawPath(path, tintPaint)
-      // Half of the stroke is clipped away, which leaves a crisp line on the inside of the edge.
-      canvas.withClip(path) { drawPath(path, linePaint) }
+      if (Build.VERSION.SDK_INT < 31 || !drawBlur(canvas)) {
+        glass.drawWithoutBlur(canvas, rect, paneRadius, solid = true)
+      }
     }
+
+    /** Never more than half the pane, which is what a round rect is drawn with too. */
+    private val paneRadius: Float
+      get() = minOf(radius, rect.width() / 2, rect.height() / 2)
 
     @RequiresApi(31)
     private fun drawBlur(canvas: Canvas): Boolean {
       val content = backdrop?.content ?: return false
-      if (blur == null || !canvas.isHardwareAccelerated || !content.hasDisplayList()) return false
+      if (blur == null || !glass.canBlur || !canvas.isHardwareAccelerated || !content.hasDisplayList()) return false
 
       pane.getLocationInWindow(paneLocation)
       this@GlassBackdropLayout.getLocationInWindow(contentLocation)
 
+      val margin = glass.margin
       val width = bounds.width() + margin * 2
       val above = margin + ceil(extraTop).toInt()
       val height = bounds.height() + above + margin
       blur.setPosition(-margin, -above, width - margin, height - above)
-      blur.setRenderEffect(RenderEffect.createBlurEffect(blurRadius.toFloat(), blurRadius.toFloat(), Shader.TileMode.DECAL))
+
+      if (effectRect != rect || effectGlass != glass) {
+        effectRect.set(rect)
+        effectGlass = glass
+        blur.setRenderEffect(glass.effect(margin + rect.left, above + rect.top, rect.width(), rect.height(), paneRadius))
+      }
 
       val recording = blur.beginRecording(width, height)
       try {
@@ -240,8 +250,13 @@ class GlassBackdropLayout @JvmOverloads constructor(
         blur.endRecording()
       }
 
-      canvas.drawPath(path, erasePaint)
-      canvas.withClip(path) { drawRenderNode(blur) }
+      canvas.drawRoundRect(rect, paneRadius, paneRadius, erasePaint)
+      if (glass.isEffectComplete) {
+        canvas.drawRenderNode(blur)
+      } else {
+        canvas.withClip(path) { drawRenderNode(blur) }
+        glass.drawOverBlur(canvas, rect, paneRadius)
+      }
       return true
     }
 
@@ -280,7 +295,6 @@ class GlassBackdropLayout @JvmOverloads constructor(
     const val PANE_RADIUS_DP = 26f
 
     private const val SEARCH_GAP_DP = 8
-    private const val BLUR_RADIUS_DP = 24
     private const val TOP_FADE_DP = 36
 
     /** The part of the space below that the content fades out in. */

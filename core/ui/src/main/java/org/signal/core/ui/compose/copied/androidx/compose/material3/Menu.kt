@@ -23,6 +23,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Density
@@ -42,6 +43,8 @@ internal fun DropdownMenuContent(
   expandedStates: MutableTransitionState<Boolean>,
   transformOriginState: MutableState<TransformOrigin>,
   modifier: Modifier = Modifier,
+  /** Fork: draws the menu's background, instead of a plain surface. */
+  surfaceModifier: Modifier? = null,
   content: @Composable ColumnScope.() -> Unit
 ) {
   // Menu open/close animation.
@@ -98,11 +101,12 @@ internal fun DropdownMenuContent(
       scaleY = scale
       this.alpha = alpha
       transformOrigin = transformOriginState.value
-    },
+    }.then(surfaceModifier ?: Modifier),
     shape = MaterialTheme.shapes.extraSmall,
-    color = MaterialTheme.colorScheme.surface,
-    tonalElevation = 3.dp,
-    shadowElevation = 3.dp
+    color = if (surfaceModifier != null) Color.Transparent else MaterialTheme.colorScheme.surface,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    tonalElevation = if (surfaceModifier != null) 0.dp else 3.dp,
+    shadowElevation = if (surfaceModifier != null) 0.dp else 3.dp
   ) {
     Column(
       modifier = modifier

@@ -2,6 +2,5 @@
 <!-- The bar of a voice note that plays on outside of its chat. In another chat it is frosted instead, see GlassBackdropLayout -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <corners android:radius="22dp" />
-    <solid android:color="@color/glass_pane" />
-    <stroke android:width="1dp" android:color="@color/glass_line" />
+    <solid android:color="@color/glass_pane_no_blur" />
 </shape>

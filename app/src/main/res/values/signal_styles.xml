@@ -190,10 +190,10 @@
 
     <style name="Signal.DayNight.Popup.OverflowMenu" parent="ThemeOverlay.Material3">
         <item name="overlapAnchor">false</item>
-        <item name="android:popupElevation" tools:ignore="NewApi">4dp</item>
+        <item name="android:popupElevation" tools:ignore="NewApi">@dimen/glass_menu_elevation</item>
         <item name="android:dropDownHorizontalOffset">-14dp</item>
-        <item name="android:dropDownVerticalOffset">1px</item>
-        <item name="android:popupBackground">@drawable/rounded_rectangle_surface_2_18</item>
+        <item name="android:dropDownVerticalOffset">8dp</item>
+        <item name="android:popupBackground">@drawable/glass_overflow_menu</item>
     </style>
 
     <style name="Signal.MaterialAlertDialog" parent="MaterialAlertDialog.Material3">

@@ -89,14 +89,18 @@ data class CustomTheme(
     put(R.color.top_toast_background_color, surface2)
     put(R.color.reactions_screen_dark_shade_color, ColorUtils.blendARGB(background, Color.BLACK, 0.1f).withAlpha(0xD9))
 
-    val pane = if (dark) shade(0.085f) else ColorUtils.blendARGB(background, Color.WHITE, 0.6f)
+    // The dark glass is about as dark on every background, but always a bit lighter than it.
+    val brightness = (Color.red(background) + Color.green(background) + Color.blue(background)) / (3 * 255f)
+    val glassTint = shade(((GLASS_BRIGHTNESS - brightness) / (1 - brightness)).coerceAtLeast(0.06f))
+    // What a pane looks like over nothing but the background.
+    val pane = if (dark) ColorUtils.compositeColors(glassTint.withAlpha(GLASS_ALPHA), background) else ColorUtils.blendARGB(background, Color.WHITE, 0.6f)
     // These are both on the panes and right on the background, and a light pane is easier to read on than its background.
     val hardest = if (dark) pane else background
     put(R.color.glass_ink, readable(if (dark) 0xFFF3F3F3.toInt() else 0xFF1B1B1D.toInt(), hardest, TEXT_CONTRAST, pole))
     put(R.color.glass_dim, readable(if (dark) 0xFFB4B4B4.toInt() else 0xFF55575C.toInt(), hardest, TEXT_CONTRAST, pole))
-    put(R.color.glass_pane, pane.withAlpha(0x8C))
-    put(R.color.glass_pane_chat, (if (dark) shade(0.03f) else pane).withAlpha(0xBD))
-    put(R.color.glass_pane_no_blur, pane.withAlpha(0xF2))
+    put(R.color.glass_pane, if (dark) glassTint.withAlpha(GLASS_ALPHA) else pane.withAlpha(0x9E))
+    put(R.color.glass_menu, if (dark) ColorUtils.blendARGB(glassTint, Color.BLACK, 0.5f).withAlpha(0xBF) else pane.withAlpha(0xC7))
+    put(R.color.glass_pane_no_blur, pane.withAlpha(if (dark) 0xFF else 0xF2))
   }
 
   private fun MutableMap<Int, Int>.putAccent(@ColorInt accent: Int, @ColorInt background: Int) {
@@ -209,6 +213,10 @@ data class CustomTheme(
 
     private const val TEXT_CONTRAST = 4.5
     private const val SHAPE_CONTRAST = 3.0
+
+    /** The tint of the dark glass, the same as glass_pane has without a theme. */
+    private const val GLASS_BRIGHTNESS = 40 / 255f
+    private const val GLASS_ALPHA = 0xC7
 
     private const val DARK_INK = 0xFF151515.toInt()
 

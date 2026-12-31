@@ -19,6 +19,11 @@ data class AppearanceSettingsState(
   val isSystemThemeAvailable: Boolean = true,
   val isAppIconSupported: Boolean = true,
   val isThemeEditorSupported: Boolean = true,
+  /** Fork: the floating buttons and bars show what is behind them, blurred. */
+  val isGlassBlurEnabled: Boolean = true,
+  val isGlassBlurSupported: Boolean = true,
+  /** Fork: there is light along the edge of the floating buttons and bars. */
+  val isContourGlowEnabled: Boolean = true,
   val dialog: Dialog = Dialog.None
 ) {
 

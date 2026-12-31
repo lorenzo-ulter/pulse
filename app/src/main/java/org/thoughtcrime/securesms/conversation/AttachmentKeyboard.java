@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 public class AttachmentKeyboard extends FrameLayout implements InputAwareLayout.InputView {
 
   private static final int                            ANIMATION_DURATION  = 150;
+  private static final int                            MEDIA_COLUMNS       = 3;
   private static final List<AttachmentKeyboardButton> DEFAULT_BUTTONS     = Arrays.asList(
       AttachmentKeyboardButton.GALLERY,
       AttachmentKeyboardButton.CAMERA,
@@ -102,7 +103,7 @@ public class AttachmentKeyboard extends FrameLayout implements InputAwareLayout.
 
     buttonAdapter.registerAdapterDataObserver(new AttachmentButtonCenterHelper(buttonList));
 
-    mediaList.setLayoutManager(new GridLayoutManager(context, 1, GridLayoutManager.HORIZONTAL, false));
+    mediaList.setLayoutManager(new GridLayoutManager(context, MEDIA_COLUMNS));
     buttonList.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false));
 
     buttonAdapter.setButtons(DEFAULT_BUTTONS);
@@ -208,10 +209,9 @@ public class AttachmentKeyboard extends FrameLayout implements InputAwareLayout.
       }
 
       GridLayoutManager layoutManager = (GridLayoutManager) recyclerView.getLayoutManager();
-      View              childView     = layoutManager.getChildAt(0);
       int               position      = layoutManager.findLastVisibleItemPosition();
 
-      boolean visibleFirstChild = childView != null && childView.getTop() == 0 && layoutManager.getPosition(childView) == 0;
+      boolean visibleFirstChild = layoutManager.findFirstVisibleItemPosition() == 0;
       boolean visibleLastChild  = position == recyclerView.getAdapter().getItemCount() - 1;
       boolean shouldCollapse    = !visibleFirstChild && !visibleLastChild;
 

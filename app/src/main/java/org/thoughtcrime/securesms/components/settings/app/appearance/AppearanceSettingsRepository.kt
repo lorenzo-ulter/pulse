@@ -16,6 +16,8 @@ import org.signal.locale.LanguageInstallStatus
 import org.signal.storage.keyvalue.PlainTextKeyValueStore
 import org.thoughtcrime.securesms.customtheme.CustomThemes
 import org.thoughtcrime.securesms.dependencies.AppDependencies
+import org.thoughtcrime.securesms.glass.GlassOptions
+import org.thoughtcrime.securesms.glass.GlassOptionsStore
 import org.thoughtcrime.securesms.jobs.EmojiSearchIndexDownloadJob
 import org.thoughtcrime.securesms.keyvalue.SettingsValues
 import org.thoughtcrime.securesms.keyvalue.SignalStore
@@ -66,6 +68,12 @@ object AppearanceSettingsRepository {
   fun isAppIconSupported(): Boolean = Build.VERSION.SDK_INT >= 26
 
   fun isThemeEditorSupported(): Boolean = CustomThemes.isSupported
+
+  fun isGlassBlurSupported(): Boolean = GlassOptionsStore.isBlurSupported
+
+  fun getGlassOptions(): GlassOptions = GlassOptionsStore.get(AppDependencies.application)
+
+  fun setGlassOptions(style: GlassOptions) = GlassOptionsStore.set(AppDependencies.application, style)
 }
 
 fun LanguageInstallStatus.Failed.toLanguageDownloadFailure(): AppearanceSettingsState.LanguageDownloadFailure {

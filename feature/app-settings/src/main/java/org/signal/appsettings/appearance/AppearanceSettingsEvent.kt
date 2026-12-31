@@ -43,6 +43,12 @@ sealed interface AppearanceSettingsEvent {
   /** Fork: the user tapped the theme editor row. */
   data object ThemeEditorClicked : AppearanceSettingsEvent
 
+  /** Fork: the user turned the blur of the glass on or off. */
+  data class GlassBlurToggled(val enabled: Boolean) : AppearanceSettingsEvent
+
+  /** Fork: the user turned the light along the edge of the glass on or off. */
+  data class ContourGlowToggled(val enabled: Boolean) : AppearanceSettingsEvent
+
   /** The user tapped the app icon row. */
   data object AppIconClicked : AppearanceSettingsEvent
 

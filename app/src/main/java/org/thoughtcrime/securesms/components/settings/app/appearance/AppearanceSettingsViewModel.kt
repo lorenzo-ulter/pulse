@@ -108,6 +108,16 @@ class AppearanceSettingsViewModel(
 
       AppearanceSettingsEvent.ThemeEditorClicked -> _actions.send(AppearanceSettingsAction.OpenThemeEditor)
 
+      is AppearanceSettingsEvent.GlassBlurToggled -> {
+        AppearanceSettingsRepository.setGlassOptions(AppearanceSettingsRepository.getGlassOptions().copy(blur = event.enabled))
+        _state.update { it.copy(isGlassBlurEnabled = event.enabled) }
+      }
+
+      is AppearanceSettingsEvent.ContourGlowToggled -> {
+        AppearanceSettingsRepository.setGlassOptions(AppearanceSettingsRepository.getGlassOptions().copy(contourGlow = event.enabled))
+        _state.update { it.copy(isContourGlowEnabled = event.enabled) }
+      }
+
       AppearanceSettingsEvent.AppIconClicked -> parentEventEmitter.navigateTo(AppSettingsRoute.AppearanceRoute.AppIconSelection)
 
       is AppearanceSettingsEvent.MessageFontSizeSelected -> {
@@ -176,7 +186,10 @@ class AppearanceSettingsViewModel(
       isCompactNavigationBar = AppearanceSettingsRepository.isCompactNavigationBar(),
       isSystemThemeAvailable = AppearanceSettingsRepository.isSystemThemeAvailable(),
       isAppIconSupported = AppearanceSettingsRepository.isAppIconSupported(),
-      isThemeEditorSupported = AppearanceSettingsRepository.isThemeEditorSupported()
+      isThemeEditorSupported = AppearanceSettingsRepository.isThemeEditorSupported(),
+      isGlassBlurEnabled = AppearanceSettingsRepository.getGlassOptions().blur,
+      isGlassBlurSupported = AppearanceSettingsRepository.isGlassBlurSupported(),
+      isContourGlowEnabled = AppearanceSettingsRepository.getGlassOptions().contourGlow
     )
   }
 }

@@ -53,10 +53,11 @@ object AppearanceSettingsTestTags {
   const val ROW_LANGUAGE = "row-language"
   const val ROW_THEME = "row-theme"
   const val ROW_THEME_EDITOR = "row-theme-editor"
+  const val ROW_GLASS_BLUR = "row-glass-blur"
+  const val ROW_CONTOUR_GLOW = "row-contour-glow"
   const val ROW_CHAT_COLOR_AND_WALLPAPER = "row-chat-color-and-wallpaper"
   const val ROW_APP_ICON = "row-app-icon"
   const val ROW_MESSAGE_FONT_SIZE = "row-message-font-size"
-  const val ROW_NAVIGATION_BAR_SIZE = "row-navigation-bar-size"
   const val BUTTON_NAVIGATION_BAR_NORMAL = "button-navigation-bar-normal"
   const val BUTTON_NAVIGATION_BAR_COMPACT = "button-navigation-bar-compact"
   const val BUTTON_NAVIGATION_BAR_CONFIRM = "button-navigation-bar-confirm"
@@ -116,6 +117,28 @@ fun AppearanceSettingsScreen(
         }
       }
 
+      if (state.isGlassBlurSupported) {
+        item {
+          Rows.ToggleRow(
+            checked = state.isGlassBlurEnabled,
+            text = stringResource(R.string.preferences__glass_blur),
+            label = stringResource(R.string.preferences__glass_blur_summary),
+            onCheckChanged = { onEvent(AppearanceSettingsEvent.GlassBlurToggled(it)) },
+            modifier = Modifier.testTag(AppearanceSettingsTestTags.ROW_GLASS_BLUR)
+          )
+        }
+      }
+
+      item {
+        Rows.ToggleRow(
+          checked = state.isContourGlowEnabled,
+          text = stringResource(R.string.preferences__contour_glow),
+          label = stringResource(R.string.preferences__contour_glow_summary),
+          onCheckChanged = { onEvent(AppearanceSettingsEvent.ContourGlowToggled(it)) },
+          modifier = Modifier.testTag(AppearanceSettingsTestTags.ROW_CONTOUR_GLOW)
+        )
+      }
+
       item {
         Rows.TextRow(
           text = stringResource(R.string.preferences__chat_color_and_wallpaper),
@@ -144,21 +167,7 @@ fun AppearanceSettingsScreen(
           modifier = Modifier.testTag(AppearanceSettingsTestTags.ROW_MESSAGE_FONT_SIZE)
         )
       }
-
-      item {
-        val label = if (state.isCompactNavigationBar) {
-          R.string.preferences_compact
-        } else {
-          R.string.preferences_normal
-        }
-
-        Rows.TextRow(
-          text = stringResource(R.string.preferences_navigation_bar_size),
-          label = stringResource(label),
-          onClick = { onEvent(AppearanceSettingsEvent.NavigationBarSizeClicked) },
-          modifier = Modifier.testTag(AppearanceSettingsTestTags.ROW_NAVIGATION_BAR_SIZE)
-        )
-      }
+      // Fork: no row for the size of the navigation bar, the dock that replaced it has only one.
     }
 
     when (val dialog = state.dialog) {

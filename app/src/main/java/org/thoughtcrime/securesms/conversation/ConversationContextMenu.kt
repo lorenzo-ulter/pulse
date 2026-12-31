@@ -7,10 +7,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupWindow
-import androidx.core.content.ContextCompat
 import org.thoughtcrime.securesms.R
 import org.thoughtcrime.securesms.components.menu.ActionItem
 import org.thoughtcrime.securesms.components.menu.ContextMenuList
+import org.thoughtcrime.securesms.glass.GlassMenuDrawable
 
 /**
  * The context menu shown after long pressing a message in ConversationActivity.
@@ -29,13 +29,13 @@ class ConversationContextMenu(private val anchor: View, items: List<ActionItem>)
   )
 
   init {
-    setBackgroundDrawable(ContextCompat.getDrawable(context, R.drawable.signal_context_menu_background))
+    setBackgroundDrawable(GlassMenuDrawable(anchor))
     animationStyle = R.style.ConversationContextMenuAnimation
 
     isFocusable = false
     isOutsideTouchable = true
 
-    elevation = 20f
+    elevation = context.resources.getDimension(R.dimen.glass_menu_elevation)
 
     setTouchInterceptor { _, event ->
       event.action == MotionEvent.ACTION_OUTSIDE

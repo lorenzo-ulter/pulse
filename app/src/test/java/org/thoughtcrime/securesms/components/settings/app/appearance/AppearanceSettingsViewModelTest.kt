@@ -45,6 +45,7 @@ import org.signal.appsettings.routes.AppSettingsRoute
 import org.signal.core.util.bytes
 import org.signal.locale.LanguageAvailability
 import org.signal.locale.LanguageInstallStatus
+import org.thoughtcrime.securesms.glass.GlassOptions
 import org.thoughtcrime.securesms.testing.CoroutineDispatcherRule
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -69,6 +70,9 @@ class AppearanceSettingsViewModelTest {
     every { AppearanceSettingsRepository.isSystemThemeAvailable() } returns true
     every { AppearanceSettingsRepository.isAppIconSupported() } returns true
     every { AppearanceSettingsRepository.isThemeEditorSupported() } returns true
+    every { AppearanceSettingsRepository.isGlassBlurSupported() } returns true
+    every { AppearanceSettingsRepository.getGlassOptions() } returns GlassOptions()
+    every { AppearanceSettingsRepository.setGlassOptions(any()) } just Runs
     every { AppearanceSettingsRepository.getLanguageAvailability(any()) } returns LanguageAvailability.Installed
     every { AppearanceSettingsRepository.installLanguage(any()) } returns flowOf(LanguageInstallStatus.Installed)
     every { AppearanceSettingsRepository.applyLanguage(any()) } just Runs
@@ -92,6 +96,8 @@ class AppearanceSettingsViewModelTest {
     every { AppearanceSettingsRepository.isSystemThemeAvailable() } returns false
     every { AppearanceSettingsRepository.isAppIconSupported() } returns false
     every { AppearanceSettingsRepository.isThemeEditorSupported() } returns false
+    every { AppearanceSettingsRepository.isGlassBlurSupported() } returns false
+    every { AppearanceSettingsRepository.getGlassOptions() } returns GlassOptions(blur = false, contourGlow = false)
 
     val viewModel = createViewModel()
 
@@ -103,7 +109,10 @@ class AppearanceSettingsViewModelTest {
         isCompactNavigationBar = true,
         isSystemThemeAvailable = false,
         isAppIconSupported = false,
-        isThemeEditorSupported = false
+        isThemeEditorSupported = false,
+        isGlassBlurEnabled = false,
+        isGlassBlurSupported = false,
+        isContourGlowEnabled = false
       )
     )
   }
@@ -452,6 +461,21 @@ class AppearanceSettingsViewModelTest {
     viewModel.onEvent(AppearanceSettingsEvent.ChatColorAndWallpaperClicked)
 
     assertThat(navigationEvents).containsExactly(AppSettingsNavigationEvent.NavigateToScreen(AppSettingsRoute.AppearanceRoute.Wallpaper))
+  }
+
+  @Test
+  fun `the blur and the contour glow are turned off without touching each other`() = runTest(testDispatcher) {
+    val viewModel = createViewModel()
+
+    viewModel.onEvent(AppearanceSettingsEvent.GlassBlurToggled(false))
+    verify { AppearanceSettingsRepository.setGlassOptions(GlassOptions(blur = false, contourGlow = true)) }
+    assertThat(viewModel.state.value.isGlassBlurEnabled).isFalse()
+    assertThat(viewModel.state.value.isContourGlowEnabled).isTrue()
+
+    every { AppearanceSettingsRepository.getGlassOptions() } returns GlassOptions(blur = false, contourGlow = true)
+    viewModel.onEvent(AppearanceSettingsEvent.ContourGlowToggled(false))
+    verify { AppearanceSettingsRepository.setGlassOptions(GlassOptions(blur = false, contourGlow = false)) }
+    assertThat(viewModel.state.value.isContourGlowEnabled).isFalse()
   }
 
   @Test

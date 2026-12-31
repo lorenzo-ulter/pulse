@@ -6,9 +6,9 @@
     <color name="glass_ink">#FFF3F3F3</color>
     <color name="glass_dim">#FFB4B4B4</color>
 
-    <color name="glass_pane">#8C2E2E2E</color>
-    <color name="glass_pane_chat">#BD222222</color>
-    <color name="glass_pane_no_blur">#F22E2E2E</color>
+    <color name="glass_pane">#C7282828</color>
+    <color name="glass_pane_no_blur">#FF252525</color>
+    <color name="glass_menu">#BF141414</color>
     <color name="glass_line">#1AFFFFFF</color>
     <color name="glass_selected">#24FFFFFF</color>
 

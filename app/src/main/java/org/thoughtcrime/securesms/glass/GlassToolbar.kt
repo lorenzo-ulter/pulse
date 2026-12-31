@@ -189,7 +189,7 @@ private fun MenuButton(
     }
   )
 
-  DropdownMenus.Menu(controller = controller) {
+  DropdownMenus.Menu(controller = controller, offsetY = 8.dp) {
     when (state.destination) {
       MainListRoute.Archive -> Unit
       MainListRoute.Chats -> ChatDropdownItems(state, callback, dismiss)

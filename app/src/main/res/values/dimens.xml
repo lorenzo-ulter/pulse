@@ -195,7 +195,9 @@
 
     <dimen name="verify_identity_vertical_margin">26dp</dimen>
 
-    <dimen name="signal_context_menu_corner_radius">18dp</dimen>
+    <dimen name="signal_context_menu_corner_radius">28dp</dimen>
+    <!-- Fork: the window of a menu has twice this around it, which is the room for the shadow the glass draws. -->
+    <dimen name="glass_menu_elevation">12dp</dimen>
 
     <dimen name="webrtc_button_size">48dp</dimen>
     <dimen name="webrtc_audio_indicator_margin">8dp</dimen>
