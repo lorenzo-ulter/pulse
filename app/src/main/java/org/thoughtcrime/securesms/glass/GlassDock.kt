@@ -80,7 +80,7 @@ fun GlassDock(
       }
     }
 
-    GlassMainButton(destination = state.currentListLocation, callback = callback)
+    GlassMainButton(destination = state.currentListLocation, backdrop = backdrop, callback = callback)
   }
 }
 
@@ -152,14 +152,14 @@ private fun GlassTab(
 @Composable
 private fun GlassMainButton(
   destination: MainListRoute,
+  backdrop: GlassBackdrop,
   callback: MainFloatingActionButtonsCallback
 ) {
   Box(
     contentAlignment = Alignment.Center,
     modifier = Modifier
       .size(60.dp)
-      .clip(CircleShape)
-      .background(colorResource(R.color.glass_solid))
+      .glassPane(CircleShape, backdrop)
       .clickable(role = Role.Button) {
         when (destination) {
           MainListRoute.Calls -> callback.onNewCallClick()
@@ -168,7 +168,7 @@ private fun GlassMainButton(
         }
       }
   ) {
-    AnimatedContent(destination) { target ->
+    AnimatedContent(destination, label = "glass_main_button") { target ->
       val (icon, description) = when (target) {
         MainListRoute.Calls -> R.drawable.symbol_phone_plus_24 to R.string.CallLogFragment__start_a_new_call
         MainListRoute.Stories -> CoreUiR.drawable.symbol_camera_24 to R.string.conversation_list_fragment__open_camera_description
@@ -178,7 +178,8 @@ private fun GlassMainButton(
       Icon(
         imageVector = ImageVector.vectorResource(icon),
         contentDescription = stringResource(description),
-        tint = colorResource(R.color.glass_on_solid)
+        tint = colorResource(R.color.glass_ink),
+        modifier = Modifier.size(23.dp)
       )
     }
   }

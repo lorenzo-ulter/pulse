@@ -24,11 +24,15 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -421,7 +425,7 @@ public class ConversationListFragment extends MainFragment implements Conversati
       pullView.onUserDrag(progress);
     });
 
-    archiveDecoration = new ConversationListArchiveItemDecoration(new ColorDrawable(getResources().getColor(R.color.conversation_list_archive_background_end)));
+    archiveDecoration = new ConversationListArchiveItemDecoration(new ColorDrawable(Color.TRANSPARENT));
     itemAnimator      = new ConversationListItemAnimator();
 
     chatFolderAdapter = new ChatFolderAdapter(this);
@@ -440,8 +444,10 @@ public class ConversationListFragment extends MainFragment implements Conversati
 
     snapToTopDataObserver = new SnapToTopDataObserver(list);
 
-    new ItemTouchHelper(new ArchiveListenerCallback(getResources().getColor(R.color.conversation_list_archive_background_start),
-                                                    getResources().getColor(R.color.conversation_list_archive_background_end))).attachToRecyclerView(list);
+    int glassPaneColor = ContextCompat.getColor(requireContext(), R.color.glass_pane_no_blur);
+    int glassSolidColor = ContextCompat.getColor(requireContext(), R.color.glass_solid);
+    int activeArchiveColor = androidx.core.graphics.ColorUtils.blendARGB(glassPaneColor, glassSolidColor, 0.16f);
+    new ItemTouchHelper(new ArchiveListenerCallback(glassPaneColor, activeArchiveColor)).attachToRecyclerView(list);
 
     initializeViewModel();
     initializeListAdapters();
@@ -1827,20 +1833,36 @@ public class ConversationListFragment extends MainFragment implements Conversati
     private static final long SWIPE_ANIMATION_DURATION = 175;
 
     private static final float MIN_ICON_SCALE = 0.85f;
-    private static final float MAX_ICON_SCALE = 1f;
+    private static final float MAX_ICON_SCALE = 1.06f;
 
     private final int archiveColorStart;
     private final int archiveColorEnd;
+    private final int borderColor;
+    private final int iconIdleTint;
+    private final int iconActiveTint;
+
+    private final Paint pillFillPaint   = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pillBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF pillRect        = new RectF();
 
     private final float ESCAPE_VELOCITY    = ViewUtil.dpToPx(1000);
     private final float VELOCITY_THRESHOLD = ViewUtil.dpToPx(1000);
 
     private WeakReference<RecyclerView.ViewHolder> lastTouched;
+    private boolean                                thresholdCrossed;
 
     ArchiveListenerCallback(@ColorInt int archiveColorStart, @ColorInt int archiveColorEnd) {
       super(0, ItemTouchHelper.END);
       this.archiveColorStart = archiveColorStart;
       this.archiveColorEnd   = archiveColorEnd;
+      this.borderColor       = ContextCompat.getColor(requireContext(), R.color.glass_line);
+      this.iconIdleTint      = ContextCompat.getColor(requireContext(), R.color.glass_dim);
+      this.iconActiveTint    = ContextCompat.getColor(requireContext(), R.color.glass_ink);
+
+      pillFillPaint.setStyle(Paint.Style.FILL);
+      pillBorderPaint.setStyle(Paint.Style.STROKE);
+      pillBorderPaint.setColor(borderColor);
+      pillBorderPaint.setStrokeWidth(DimensionUnit.DP.toPixels(1f));
     }
 
     @Override
@@ -1923,12 +1945,25 @@ public class ConversationListFragment extends MainFragment implements Conversati
           return;
         }
 
-        Resources resources       = getResources();
-        float     percentDx       = absoluteDx / viewHolder.itemView.getWidth();
-        int       color           = ArgbEvaluatorCompat.getInstance().evaluate(Math.min(1f, percentDx * (1 / 0.25f)), archiveColorStart, archiveColorEnd);
-        float     scaleStartPoint = DimensionUnit.DP.toPixels(48f);
-        float     scaleEndPoint   = DimensionUnit.DP.toPixels(96f);
+        float   itemWidth = Math.max(1f, itemView.getWidth());
+        float   percentDx = absoluteDx / itemWidth;
+        boolean armed     = percentDx >= 0.25f;
 
+        if (isCurrentlyActive && armed != thresholdCrossed) {
+          thresholdCrossed = armed;
+          if (armed) {
+            itemView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+          }
+        } else if (absoluteDx == 0f) {
+          thresholdCrossed = false;
+        }
+
+        float colorFraction = Math.min(1f, Math.max(0f, (percentDx - 0.14f) / 0.14f));
+        int   pillColor     = ArgbEvaluatorCompat.getInstance().evaluate(colorFraction, archiveColorStart, archiveColorEnd);
+        int   iconTint      = ArgbEvaluatorCompat.getInstance().evaluate(colorFraction, iconIdleTint, iconActiveTint);
+
+        float scaleStartPoint = DimensionUnit.DP.toPixels(44f);
+        float scaleEndPoint   = DimensionUnit.DP.toPixels(96f);
         float scale;
         if (absoluteDx < scaleStartPoint) {
           scale = MIN_ICON_SCALE;
@@ -1938,39 +1973,66 @@ public class ConversationListFragment extends MainFragment implements Conversati
           scale = Math.min(MAX_ICON_SCALE, MIN_ICON_SCALE + ((absoluteDx - scaleStartPoint) / (scaleEndPoint - scaleStartPoint)) * (MAX_ICON_SCALE - MIN_ICON_SCALE));
         }
 
-        if (absoluteDx > 0) {
-          if (archiveDrawable == null) {
-            archiveDrawable = Objects.requireNonNull(AppCompatResources.getDrawable(requireContext(), getArchiveIconRes()));
-            archiveDrawable.setColorFilter(new SimpleColorFilter(ContextCompat.getColor(requireContext(), org.signal.core.ui.R.color.signal_colorOnPrimary)));
-            archiveDrawable.setBounds(0, 0, archiveDrawable.getIntrinsicWidth(), archiveDrawable.getIntrinsicHeight());
-          }
+        float edgeMargin = DimensionUnit.DP.toPixels(12f);
+        float rowGap     = DimensionUnit.DP.toPixels(8f);
+        float vInset     = DimensionUnit.DP.toPixels(7f);
+        float pillTop    = itemView.getTop() + vInset;
+        float pillBottom = itemView.getBottom() - vInset;
 
-          canvas.save();
-          canvas.clipRect(itemView.getLeft(), itemView.getTop(), itemView.getRight(), itemView.getBottom());
-
-          canvas.drawColor(color);
-
-          float gutter = resources.getDimension(R.dimen.dsl_settings_gutter);
-          float extra  = resources.getDimension(R.dimen.conversation_list_fragment_archive_padding);
-
-          if (ViewUtil.isLtr(requireContext())) {
-            canvas.translate(itemView.getLeft() + gutter + extra,
-                             itemView.getTop() + (itemView.getBottom() - itemView.getTop() - archiveDrawable.getIntrinsicHeight()) / 2f);
-          } else {
-            canvas.translate(itemView.getRight() - gutter - extra - archiveDrawable.getIntrinsicWidth(),
-                             itemView.getTop() + (itemView.getBottom() - itemView.getTop() - archiveDrawable.getIntrinsicHeight()) / 2f);
-          }
-
-          canvas.scale(scale, scale, archiveDrawable.getIntrinsicWidth() / 2f, archiveDrawable.getIntrinsicHeight() / 2f);
-
-          archiveDrawable.draw(canvas);
-          canvas.restore();
-
-          ViewCompat.setElevation(viewHolder.itemView, DimensionUnit.DP.toPixels(4f));
-        } else if (absoluteDx == 0) {
-          ViewCompat.setElevation(viewHolder.itemView, DimensionUnit.DP.toPixels(0f));
+        boolean isLtr = ViewUtil.isLtr(requireContext());
+        float   pillLeft;
+        float   pillRight;
+        if (isLtr) {
+          pillLeft  = itemView.getLeft() + edgeMargin;
+          pillRight = itemView.getLeft() + dX - rowGap;
+        } else {
+          pillLeft  = itemView.getRight() + dX + rowGap;
+          pillRight = itemView.getRight() - edgeMargin;
         }
 
+        float pillWidth  = pillRight - pillLeft;
+        float pillHeight = pillBottom - pillTop;
+
+        if (pillWidth > DimensionUnit.DP.toPixels(6f) && pillHeight > 0f) {
+          if (archiveDrawable == null) {
+            archiveDrawable = Objects.requireNonNull(AppCompatResources.getDrawable(requireContext(), getArchiveIconRes())).mutate();
+            archiveDrawable.setBounds(0, 0, archiveDrawable.getIntrinsicWidth(), archiveDrawable.getIntrinsicHeight());
+          }
+          archiveDrawable.setTint(iconTint);
+
+          float radius = Math.min(DimensionUnit.DP.toPixels(22f), Math.min(pillWidth, pillHeight) / 2f);
+          pillRect.set(pillLeft, pillTop, pillRight, pillBottom);
+
+          pillFillPaint.setColor(pillColor);
+          canvas.drawRoundRect(pillRect, radius, radius, pillFillPaint);
+          canvas.drawRoundRect(pillRect, radius, radius, pillBorderPaint);
+
+          int   iconW = archiveDrawable.getIntrinsicWidth();
+          int   iconH = archiveDrawable.getIntrinsicHeight();
+          float iconAlpha = Math.min(1f, Math.max(0f, (pillWidth - DimensionUnit.DP.toPixels(24f)) / DimensionUnit.DP.toPixels(24f)));
+
+          if (iconAlpha > 0f) {
+            float maxOffset = DimensionUnit.DP.toPixels(32f);
+            float centerX;
+            if (isLtr) {
+              centerX = pillLeft + Math.min(pillWidth / 2f, maxOffset);
+            } else {
+              centerX = pillRight - Math.min(pillWidth / 2f, maxOffset);
+            }
+            float centerY = (pillTop + pillBottom) / 2f;
+
+            canvas.save();
+            canvas.clipRect(pillRect);
+            archiveDrawable.setAlpha((int) (iconAlpha * 255f));
+            canvas.translate(centerX - iconW / 2f, centerY - iconH / 2f);
+            canvas.scale(scale, scale, iconW / 2f, iconH / 2f);
+            archiveDrawable.draw(canvas);
+            canvas.restore();
+          }
+        }
+
+        // Keep elevation 0 so transparent glass rows never draw broken elevation shadows.
+        ViewCompat.setElevation(viewHolder.itemView, 0f);
         viewHolder.itemView.setTranslationX(dX);
       } else {
         super.onChildDraw(canvas, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive);
@@ -1987,6 +2049,7 @@ public class ConversationListFragment extends MainFragment implements Conversati
 
       ViewCompat.setElevation(viewHolder.itemView, 0);
       lastTouched = null;
+      thresholdCrossed = false;
 
       View view = getView();
       if (view != null) {
