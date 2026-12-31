@@ -29,3 +29,9 @@ fun KeyboardSheetDragRegion(
 }
 
 internal val LocalKeyboardSheetDragRegion = staticCompositionLocalOf<Modifier> { Modifier }
+
+/**
+ * Live 0f..1f progress between [SheetAnchor.PartiallyExpanded] and [SheetAnchor.Expanded].
+ * Read via a lambda so callers can track drags without recomposing the scaffold.
+ */
+val LocalKeyboardSheetExpandProgress = staticCompositionLocalOf<() -> Float> { { 0f } }

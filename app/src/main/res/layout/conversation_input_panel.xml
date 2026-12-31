@@ -188,7 +188,7 @@
             android:background="?selectableItemBackgroundBorderless"
             android:contentDescription="@string/ConversationActivity_add_attachment"
             android:scaleType="center"
-            app:srcCompat="@drawable/symbol_plus_24"
+            app:srcCompat="@drawable/glass_attach_24"
             app:tint="@color/glass_ink" />
 
     </org.thoughtcrime.securesms.components.HidingLinearLayout>

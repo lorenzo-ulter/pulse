@@ -2,9 +2,7 @@ package org.thoughtcrime.securesms.conversation.v2.keyboard
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -14,10 +12,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,16 +35,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +78,8 @@ import androidx.compose.ui.unit.sp
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import org.signal.core.models.media.Media
 import org.signal.core.ui.compose.keyboard.KeyboardSheetDragRegion
+import org.signal.core.ui.compose.keyboard.LocalKeyboardSheetController
+import org.signal.core.ui.compose.keyboard.LocalKeyboardSheetExpandProgress
 import org.signal.core.ui.compose.navigationBarsCompat
 import org.signal.core.ui.compose.theme.GlassSans
 import org.signal.core.ui.util.StorageUtil
@@ -94,22 +96,28 @@ import org.thoughtcrime.securesms.util.MediaUtil
 import java.util.concurrent.TimeUnit
 import org.signal.core.ui.R as CoreUiR
 
-private enum class AttachmentSheetTab {
-  GALLERY,
-  MORE
-}
-
 private const val MEDIA_COLUMNS = 3
-private const val TAB_ANIMATION_MS = 180
 private val SHEET_CORNER_RADIUS = 28.dp
-private val HEADER_HEIGHT = 64.dp
+private val FLUSH_HANDLE_HEIGHT = 22.dp
+private val EXPANDED_TOOLBAR_HEIGHT = 54.dp
 private val FLOATING_PILL_HEIGHT = 62.dp
 private val GRID_GUTTER = 2.5.dp
 private val GRID_HORIZONTAL_PADDING = 6.dp
+private val OUTER_TOP_TILE_RADIUS = 20.dp
+
+private data class PillAttachmentOption(
+  val button: AttachmentKeyboardButton,
+  @StringRes val labelRes: Int,
+  @DrawableRes val iconRes: Int,
+  val isSelected: Boolean = false
+)
 
 /**
- * Fork only: Telegram-inspired frosted glass attachment bottom sheet with an edge-to-edge
- * expandable media grid and a live-blurred floating 4-option pill (Gallery, Camera, File, More).
+ * Fork only: Telegram-style frosted glass attachment sheet.
+ *
+ * Opens flush with a minimal drag handle so photos fill the view immediately; swiping up to full
+ * height smoothly reveals the top bar (close, All media, Manage/Clear). All attachment actions live
+ * directly on the live-blurred floating frosted glass pill at the bottom.
  */
 @Composable
 fun AttachmentSheet(
@@ -129,10 +137,24 @@ fun AttachmentSheet(
     onSheetOpened()
   }
 
+  val sheetController = LocalKeyboardSheetController.current
+  val expandProgressProvider = LocalKeyboardSheetExpandProgress.current
   val backdrop = rememberGlassBackdrop()
-  var activeTab by remember { mutableStateOf(AttachmentSheetTab.GALLERY) }
   val selectedMedia = remember { mutableStateListOf<Media>() }
   var showManageOptions by remember { mutableStateOf(false) }
+
+  // Smoothly reveals top controls only once the user swipes up past halfway toward full-screen.
+  val toolbarProgress by remember(expandProgressProvider) {
+    derivedStateOf {
+      ((expandProgressProvider() - 0.50f) / 0.50f).coerceIn(0f, 1f)
+    }
+  }
+  val isExpandedToolbarVisible = toolbarProgress > 0.02f || selectedMedia.isNotEmpty()
+  val effectiveToolbarProgress by animateFloatAsState(
+    targetValue = if (selectedMedia.isNotEmpty()) 1f else toolbarProgress,
+    animationSpec = tween(140),
+    label = "toolbar_progress"
+  )
 
   val surfaceColor = colorResource(R.color.glass_pane_no_blur)
   val borderColor = colorResource(R.color.glass_line)
@@ -140,72 +162,57 @@ fun AttachmentSheet(
   val canReadAny = remember(permissionRevision) { StorageUtil.canReadAnyFromMediaStore() }
   val canOnlyReadSelected = remember(permissionRevision) { StorageUtil.canOnlyReadSelectedMediaStore() }
 
+  val topInset = FLUSH_HANDLE_HEIGHT + (EXPANDED_TOOLBAR_HEIGHT - FLUSH_HANDLE_HEIGHT) * effectiveToolbarProgress
+
   Box(
     modifier = modifier
       .fillMaxSize()
       .glassScene()
   ) {
-    // Backdrop layer: sheet background + scrolling grid live here so the floating glass pill blurs them cleanly.
+    // Backdrop layer: sheet background + flush photo grid so the floating pill live-blurs them cleanly.
     Box(
       modifier = Modifier
         .fillMaxSize()
         .glassBackdrop(backdrop, topFade = 0.dp)
         .background(surfaceColor)
     ) {
-      AnimatedContent(
-        targetState = activeTab,
-        transitionSpec = {
-          fadeIn(tween(TAB_ANIMATION_MS)) togetherWith fadeOut(tween(120))
+      GalleryContent(
+        media = media,
+        hasLoadedMedia = hasLoadedMedia,
+        canReadAny = canReadAny,
+        canOnlyReadSelected = canOnlyReadSelected,
+        selectedMedia = selectedMedia,
+        topClearance = topInset,
+        bottomClearance = FLOATING_PILL_HEIGHT + navBarBottom + 32.dp,
+        roundTopOuterCorners = effectiveToolbarProgress < 0.5f,
+        onMediaTap = { item ->
+          if (selectedMedia.isEmpty()) {
+            onMediaSelected(listOf(item))
+          } else {
+            toggleSelection(selectedMedia, item)
+          }
         },
-        label = "attachment_sheet_tab",
-        modifier = Modifier.fillMaxSize()
-      ) { tab ->
-        when (tab) {
-          AttachmentSheetTab.GALLERY -> {
-            GalleryContent(
-              media = media,
-              hasLoadedMedia = hasLoadedMedia,
-              canReadAny = canReadAny,
-              canOnlyReadSelected = canOnlyReadSelected,
-              selectedMedia = selectedMedia,
-              bottomClearance = FLOATING_PILL_HEIGHT + navBarBottom + 32.dp,
-              onMediaTap = { item ->
-                if (selectedMedia.isEmpty()) {
-                  onMediaSelected(listOf(item))
-                } else {
-                  toggleSelection(selectedMedia, item)
-                }
-              },
-              onMediaToggleSelect = { item ->
-                toggleSelection(selectedMedia, item)
-              },
-              onRequestPermissions = onRequestPermissions,
-              onSelectMorePhotos = onSelectMorePhotos
-            )
-          }
-
-          AttachmentSheetTab.MORE -> {
-            MoreActionsGrid(
-              isPaymentsAvailable = isPaymentsAvailable,
-              bottomClearance = FLOATING_PILL_HEIGHT + navBarBottom + 32.dp,
-              onActionClick = onButtonClicked
-            )
-          }
-        }
-      }
+        onMediaToggleSelect = { item ->
+          toggleSelection(selectedMedia, item)
+        },
+        onRequestPermissions = onRequestPermissions,
+        onSelectMorePhotos = onSelectMorePhotos
+      )
     }
 
-    // Top overlay header (handle + title + All media / Manage / Clear chip). Part of dragRegion for smooth expand/dismiss.
+    // Top drag region: minimal centered handle when half-open; Telegram-style controls appear on swipe-up.
     KeyboardSheetDragRegion(
       modifier = Modifier
         .align(Alignment.TopCenter)
         .fillMaxWidth()
     ) {
-      AttachmentSheetHeader(
-        activeTab = activeTab,
+      AttachmentTopChrome(
+        toolbarProgress = effectiveToolbarProgress,
+        showExpandedControls = isExpandedToolbarVisible,
         selectedCount = selectedMedia.size,
         surfaceColor = surfaceColor,
-        showManageChip = activeTab == AttachmentSheetTab.GALLERY && canOnlyReadSelected && media.isNotEmpty(),
+        borderColor = borderColor,
+        showManageChip = canOnlyReadSelected && media.isNotEmpty(),
         showManageOptions = showManageOptions,
         onToggleManageOptions = { showManageOptions = !showManageOptions },
         onSelectMorePhotos = {
@@ -218,11 +225,19 @@ fun AttachmentSheet(
         },
         onClearSelection = { selectedMedia.clear() },
         onAllAlbumsClick = { onButtonClicked(AttachmentKeyboardButton.GALLERY) },
+        onCollapseOrClose = {
+          showManageOptions = false
+          if (selectedMedia.isNotEmpty()) {
+            selectedMedia.clear()
+          } else {
+            sheetController?.collapse()
+          }
+        },
         modifier = Modifier.fillMaxWidth()
       )
     }
 
-    // Subtle ColorOS top contour rim tracing only the rounded top edge of the sheet.
+    // Subtle top contour rim tracing only the rounded top edge of the sheet.
     Box(
       modifier = Modifier
         .fillMaxSize()
@@ -232,8 +247,8 @@ fun AttachmentSheet(
           drawRoundRect(
             brush = Brush.verticalGradient(
               0f to borderColor,
-              0.08f to borderColor.copy(alpha = 0.25f),
-              0.16f to Color.Transparent
+              0.06f to borderColor.copy(alpha = 0.2f),
+              0.12f to Color.Transparent
             ),
             topLeft = Offset(strokePx / 2f, strokePx / 2f),
             size = Size(size.width - strokePx, size.height + cornerPx),
@@ -243,30 +258,14 @@ fun AttachmentSheet(
         }
     )
 
-    // Bottom floating frosted glass pill (4 options: Gallery, Camera, File, More) + animated Send button when multi-selecting.
+    // Bottom floating frosted glass pill containing ALL attachment options directly + Send button when selecting.
     AttachmentFloatingDock(
-      activeTab = activeTab,
+      isPaymentsAvailable = isPaymentsAvailable,
       selectedCount = selectedMedia.size,
       backdrop = backdrop,
-      onGalleryClick = {
+      onButtonClicked = { button ->
         showManageOptions = false
-        if (activeTab == AttachmentSheetTab.GALLERY) {
-          onButtonClicked(AttachmentKeyboardButton.GALLERY)
-        } else {
-          activeTab = AttachmentSheetTab.GALLERY
-        }
-      },
-      onCameraClick = {
-        showManageOptions = false
-        onButtonClicked(AttachmentKeyboardButton.CAMERA)
-      },
-      onFileClick = {
-        showManageOptions = false
-        onButtonClicked(AttachmentKeyboardButton.FILE)
-      },
-      onMoreClick = {
-        showManageOptions = false
-        activeTab = if (activeTab == AttachmentSheetTab.MORE) AttachmentSheetTab.GALLERY else AttachmentSheetTab.MORE
+        onButtonClicked(button)
       },
       onSendSelected = {
         if (selectedMedia.isNotEmpty()) {
@@ -276,7 +275,7 @@ fun AttachmentSheet(
       modifier = Modifier
         .align(Alignment.BottomCenter)
         .fillMaxWidth()
-        .padding(start = 16.dp, end = 16.dp, bottom = navBarBottom + 14.dp)
+        .padding(start = 14.dp, end = 14.dp, bottom = navBarBottom + 14.dp)
     )
   }
 }
@@ -291,10 +290,12 @@ private fun toggleSelection(selectedMedia: MutableList<Media>, item: Media) {
 }
 
 @Composable
-private fun AttachmentSheetHeader(
-  activeTab: AttachmentSheetTab,
+private fun AttachmentTopChrome(
+  toolbarProgress: Float,
+  showExpandedControls: Boolean,
   selectedCount: Int,
   surfaceColor: Color,
+  borderColor: Color,
   showManageChip: Boolean,
   showManageOptions: Boolean,
   onToggleManageOptions: () -> Unit,
@@ -302,71 +303,110 @@ private fun AttachmentSheetHeader(
   onOpenAppSettings: () -> Unit,
   onClearSelection: () -> Unit,
   onAllAlbumsClick: () -> Unit,
+  onCollapseOrClose: () -> Unit,
   modifier: Modifier = Modifier
 ) {
   val ink = colorResource(R.color.glass_ink)
   val dim = colorResource(R.color.glass_dim)
   val chipColor = colorResource(R.color.glass_chip)
 
-  Column(
-    horizontalAlignment = Alignment.CenterHorizontally,
-    modifier = modifier
-      .background(
-        Brush.verticalGradient(
-          0f to surfaceColor,
-          0.78f to surfaceColor.copy(alpha = 0.94f),
-          1f to surfaceColor.copy(alpha = 0f)
-        )
-      )
-      .padding(bottom = 10.dp)
-  ) {
-    // Sleek drag handle
+  Box(modifier = modifier) {
+    // Minimal drag handle visible when half-open, fading cleanly out as the expanded toolbar glides in.
     Box(
-      modifier = Modifier
-        .padding(top = 10.dp, bottom = 6.dp)
-        .size(width = 38.dp, height = 4.dp)
-        .clip(CircleShape)
-        .background(dim.copy(alpha = 0.35f))
-    )
-
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
+      contentAlignment = Alignment.Center,
       modifier = Modifier
         .fillMaxWidth()
-        .height(38.dp)
-        .padding(horizontal = 16.dp)
+        .height(FLUSH_HANDLE_HEIGHT)
+        .graphicsLayer { alpha = (1f - toolbarProgress * 1.6f).coerceIn(0f, 1f) }
     ) {
-      val title = when {
-        selectedCount > 0 -> "$selectedCount"
-        activeTab == AttachmentSheetTab.GALLERY -> stringResource(R.string.AttachmentKeyboard_gallery)
-        else -> stringResource(R.string.SignalBottomActionBar_more)
-      }
-
-      Text(
-        text = title,
-        color = ink,
-        fontFamily = GlassSans,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 17.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
+      Box(
+        modifier = Modifier
+          .size(width = 36.dp, height = 4.dp)
+          .clip(CircleShape)
+          .background(dim.copy(alpha = 0.35f))
       )
+    }
 
-      Spacer(modifier = Modifier.weight(1f))
-
-      if (selectedCount > 0) {
-        HeaderChip(
-          label = stringResource(R.string.SearchFilterBottomSheet__clear),
-          background = chipColor,
-          textColor = ink,
-          onClick = onClearSelection
-        )
-      } else if (activeTab == AttachmentSheetTab.GALLERY) {
+    // Telegram-style expanded top bar: appears smoothly only when swiped up (or when multi-selecting).
+    if (showExpandedControls && toolbarProgress > 0.01f) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .graphicsLayer {
+            alpha = toolbarProgress
+            translationY = (1f - toolbarProgress) * (-12.dp.toPx())
+          }
+          .background(surfaceColor.copy(alpha = 0.96f))
+      ) {
         Row(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.CenterVertically
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(EXPANDED_TOOLBAR_HEIGHT)
+            .padding(horizontal = 8.dp)
         ) {
-          if (showManageChip) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .size(40.dp)
+              .clip(CircleShape)
+              .clickable(role = Role.Button, onClick = onCollapseOrClose)
+          ) {
+            Icon(
+              imageVector = ImageVector.vectorResource(CoreUiR.drawable.symbol_x_24),
+              contentDescription = null,
+              tint = ink,
+              modifier = Modifier.size(20.dp)
+            )
+          }
+
+          if (selectedCount > 0) {
+            Text(
+              text = "$selectedCount",
+              color = ink,
+              fontFamily = GlassSans,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 17.sp,
+              maxLines = 1,
+              modifier = Modifier.padding(start = 6.dp)
+            )
+          } else {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              modifier = Modifier
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onAllAlbumsClick)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+              Text(
+                text = stringResource(R.string.MediaRepository_all_media),
+                color = ink,
+                fontFamily = GlassSans,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.symbol_chevron_down_24),
+                contentDescription = null,
+                tint = dim,
+                modifier = Modifier.size(18.dp)
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.weight(1f))
+
+          if (selectedCount > 0) {
+            HeaderChip(
+              label = stringResource(R.string.SearchFilterBottomSheet__clear),
+              background = chipColor,
+              textColor = ink,
+              onClick = onClearSelection
+            )
+          } else if (showManageChip) {
             HeaderChip(
               label = stringResource(R.string.AttachmentKeyboard_manage),
               background = chipColor,
@@ -374,53 +414,35 @@ private fun AttachmentSheetHeader(
               onClick = onToggleManageOptions
             )
           }
+        }
 
+        AnimatedVisibility(visible = showManageOptions && showManageChip && selectedCount == 0) {
           Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
-              .clip(CircleShape)
-              .background(chipColor)
-              .clickable(role = Role.Button, onClick = onAllAlbumsClick)
-              .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+              .fillMaxWidth()
+              .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
           ) {
-            Text(
-              text = stringResource(R.string.MediaRepository_all_media),
-              color = ink,
-              fontFamily = GlassSans,
-              fontWeight = FontWeight.Medium,
-              fontSize = 13.sp,
-              maxLines = 1
+            HeaderChip(
+              label = stringResource(R.string.AttachmentKeyboard_select_more_photos),
+              background = chipColor,
+              textColor = ink,
+              onClick = onSelectMorePhotos
             )
-            Icon(
-              imageVector = ImageVector.vectorResource(R.drawable.symbol_chevron_right_compact_bold_16),
-              contentDescription = null,
-              tint = dim,
-              modifier = Modifier.size(14.dp)
+            HeaderChip(
+              label = stringResource(R.string.AttachmentKeyboard_go_to_settings),
+              background = chipColor,
+              textColor = ink,
+              onClick = onOpenAppSettings
             )
           }
         }
-      }
-    }
 
-    AnimatedVisibility(visible = showManageOptions && showManageChip) {
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 6.dp)
-      ) {
-        HeaderChip(
-          label = stringResource(R.string.AttachmentKeyboard_select_more_photos),
-          background = chipColor,
-          textColor = ink,
-          onClick = onSelectMorePhotos
-        )
-        HeaderChip(
-          label = stringResource(R.string.AttachmentKeyboard_go_to_settings),
-          background = chipColor,
-          textColor = ink,
-          onClick = onOpenAppSettings
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(0.5.dp)
+            .background(borderColor)
         )
       }
     }
@@ -437,6 +459,7 @@ private fun HeaderChip(
   Box(
     contentAlignment = Alignment.Center,
     modifier = Modifier
+      .padding(end = 6.dp)
       .clip(CircleShape)
       .background(background)
       .clickable(role = Role.Button, onClick = onClick)
@@ -460,7 +483,9 @@ private fun GalleryContent(
   canReadAny: Boolean,
   canOnlyReadSelected: Boolean,
   selectedMedia: List<Media>,
+  topClearance: Dp,
   bottomClearance: Dp,
+  roundTopOuterCorners: Boolean,
   onMediaTap: (Media) -> Unit,
   onMediaToggleSelect: (Media) -> Unit,
   onRequestPermissions: () -> Unit,
@@ -471,6 +496,7 @@ private fun GalleryContent(
       PermissionPrompt(
         message = stringResource(R.string.AttachmentKeyboard_Signal_needs_permission_to_show_your_photos_and_videos),
         buttonText = stringResource(R.string.AttachmentKeyboard_allow_access),
+        topClearance = topClearance,
         bottomClearance = bottomClearance,
         onAction = onRequestPermissions
       )
@@ -480,6 +506,7 @@ private fun GalleryContent(
       PermissionPrompt(
         message = stringResource(R.string.AttachmentKeyboard_no_photos_found),
         buttonText = stringResource(R.string.AttachmentKeyboard_manage),
+        topClearance = topClearance,
         bottomClearance = bottomClearance,
         onAction = onSelectMorePhotos
       )
@@ -499,23 +526,28 @@ private fun GalleryContent(
           contentPadding = PaddingValues(
             start = GRID_HORIZONTAL_PADDING,
             end = GRID_HORIZONTAL_PADDING,
-            top = HEADER_HEIGHT + 4.dp,
+            top = topClearance,
             bottom = bottomClearance
           ),
           horizontalArrangement = Arrangement.spacedBy(GRID_GUTTER),
           verticalArrangement = Arrangement.spacedBy(GRID_GUTTER),
           modifier = Modifier.fillMaxSize()
         ) {
-          items(
+          itemsIndexed(
             items = media,
-            key = { it.uri },
-            contentType = { "media_tile" }
-          ) { item ->
+            key = { _, item -> item.uri },
+            contentType = { _, _ -> "media_tile" }
+          ) { index, item ->
             val selectionIndex = selectedMedia.indexOfFirst { it.uri == item.uri }
+            val topStartCorner = if (roundTopOuterCorners && index == 0) OUTER_TOP_TILE_RADIUS else 5.dp
+            val topEndCorner = if (roundTopOuterCorners && index == MEDIA_COLUMNS - 1) OUTER_TOP_TILE_RADIUS else 5.dp
+
             MediaGridTile(
               media = item,
               imageSize = tileImageSize,
               selectionIndex = selectionIndex,
+              topStartCorner = topStartCorner,
+              topEndCorner = topEndCorner,
               placeholderColor = placeholderColor,
               accentColor = accentColor,
               onAccentColor = onAccentColor,
@@ -534,6 +566,8 @@ private fun MediaGridTile(
   media: Media,
   imageSize: DpSize,
   selectionIndex: Int,
+  topStartCorner: Dp,
+  topEndCorner: Dp,
   placeholderColor: Color,
   accentColor: Color,
   onAccentColor: Color,
@@ -546,11 +580,23 @@ private fun MediaGridTile(
     animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
     label = "tile_scale"
   )
-  val cornerRadius by animateDpAsState(
-    targetValue = if (isSelected) 12.dp else 6.dp,
-    animationSpec = tween(140),
-    label = "tile_corner"
+  val animatedTopStart by animateDpAsState(if (isSelected) 12.dp else topStartCorner, tween(140), label = "ts")
+  val animatedTopEnd by animateDpAsState(if (isSelected) 12.dp else topEndCorner, tween(140), label = "te")
+  val animatedBottom by animateDpAsState(if (isSelected) 12.dp else 5.dp, tween(140), label = "b")
+
+  val outerShape = RoundedCornerShape(
+    topStart = topStartCorner,
+    topEnd = topEndCorner,
+    bottomStart = 5.dp,
+    bottomEnd = 5.dp
   )
+  val innerShape = RoundedCornerShape(
+    topStart = animatedTopStart,
+    topEnd = animatedTopEnd,
+    bottomStart = animatedBottom,
+    bottomEnd = animatedBottom
+  )
+
   val isVideo = remember(media.contentType) { MediaUtil.isVideoType(media.contentType) }
   val formattedDuration = remember(media.duration) {
     if (media.duration > 0L) formatDuration(media.duration) else null
@@ -560,7 +606,7 @@ private fun MediaGridTile(
     modifier = Modifier
       .fillMaxWidth()
       .aspectRatio(1f)
-      .clip(RoundedCornerShape(6.dp))
+      .clip(outerShape)
       .background(placeholderColor)
       .clickable(role = Role.Button, onClick = onTap)
   ) {
@@ -571,7 +617,7 @@ private fun MediaGridTile(
           scaleX = scale
           scaleY = scale
         }
-        .clip(RoundedCornerShape(cornerRadius))
+        .clip(innerShape)
     ) {
       GlideImage(
         model = media.uri,
@@ -668,10 +714,10 @@ private fun MediaGridTile(
 private fun PermissionPrompt(
   message: String,
   buttonText: String,
+  topClearance: Dp,
   bottomClearance: Dp,
   onAction: () -> Unit
 ) {
-  val ink = colorResource(R.color.glass_ink)
   val dim = colorResource(R.color.glass_dim)
   val solid = colorResource(R.color.glass_solid)
   val onSolid = colorResource(R.color.glass_on_solid)
@@ -681,7 +727,7 @@ private fun PermissionPrompt(
     verticalArrangement = Arrangement.Center,
     modifier = Modifier
       .fillMaxSize()
-      .padding(start = 32.dp, end = 32.dp, top = HEADER_HEIGHT, bottom = bottomClearance)
+      .padding(start = 32.dp, end = 32.dp, top = topClearance, bottom = bottomClearance)
   ) {
     Text(
       text = message,
@@ -713,146 +759,55 @@ private fun PermissionPrompt(
   }
 }
 
-private data class MoreAttachmentAction(
-  val button: AttachmentKeyboardButton,
-  @StringRes val labelRes: Int,
-  @DrawableRes val iconRes: Int,
-  val badgeTint: Color
-)
-
-@Composable
-private fun MoreActionsGrid(
-  isPaymentsAvailable: Boolean,
-  bottomClearance: Dp,
-  onActionClick: (AttachmentKeyboardButton) -> Unit
-) {
-  val actions = remember(isPaymentsAvailable) {
-    buildList {
-      add(MoreAttachmentAction(AttachmentKeyboardButton.LOCATION, R.string.AttachmentKeyboard_location, R.drawable.symbol_location_circle_24, Color(0xFF34C759)))
-      add(MoreAttachmentAction(AttachmentKeyboardButton.CONTACT, R.string.AttachmentKeyboard_contact, CoreUiR.drawable.symbol_person_circle_24, Color(0xFF3A86FF)))
-      add(MoreAttachmentAction(AttachmentKeyboardButton.POLL, R.string.AttachmentKeyboard_poll, R.drawable.symbol_poll_24, Color(0xFFFF9F0A)))
-      if (isPaymentsAvailable) {
-        add(MoreAttachmentAction(AttachmentKeyboardButton.PAYMENT, R.string.AttachmentKeyboard_payment, CoreUiR.drawable.symbol_payment_24, Color(0xFFAF52DE)))
-      }
-    }
-  }
-
-  val cardColor = colorResource(R.color.glass_chip)
-  val borderColor = colorResource(R.color.glass_line)
-  val ink = colorResource(R.color.glass_ink)
-  val columns = if (actions.size == 3) 3 else 2
-
-  LazyVerticalGrid(
-    columns = GridCells.Fixed(columns),
-    contentPadding = PaddingValues(
-      start = 16.dp,
-      end = 16.dp,
-      top = HEADER_HEIGHT + 16.dp,
-      bottom = bottomClearance
-    ),
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
-    modifier = Modifier.fillMaxSize()
-  ) {
-    items(items = actions, key = { it.button.name }) { action ->
-      Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(112.dp)
-          .clip(RoundedCornerShape(22.dp))
-          .background(cardColor)
-          .border(1.dp, borderColor, RoundedCornerShape(22.dp))
-          .clickable(role = Role.Button) { onActionClick(action.button) }
-          .padding(12.dp)
-      ) {
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier
-            .size(46.dp)
-            .clip(CircleShape)
-            .background(action.badgeTint.copy(alpha = 0.18f))
-        ) {
-          Icon(
-            imageVector = ImageVector.vectorResource(action.iconRes),
-            contentDescription = null,
-            tint = action.badgeTint,
-            modifier = Modifier.size(24.dp)
-          )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-          text = stringResource(action.labelRes),
-          color = ink,
-          fontFamily = GlassSans,
-          fontWeight = FontWeight.Medium,
-          fontSize = 14.sp,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
-      }
-    }
-  }
-}
-
 @Composable
 private fun AttachmentFloatingDock(
-  activeTab: AttachmentSheetTab,
+  isPaymentsAvailable: Boolean,
   selectedCount: Int,
   backdrop: GlassBackdrop,
-  onGalleryClick: () -> Unit,
-  onCameraClick: () -> Unit,
-  onFileClick: () -> Unit,
-  onMoreClick: () -> Unit,
+  onButtonClicked: (AttachmentKeyboardButton) -> Unit,
   onSendSelected: () -> Unit,
   modifier: Modifier = Modifier
 ) {
+  val options = remember(isPaymentsAvailable) {
+    buildList {
+      add(PillAttachmentOption(AttachmentKeyboardButton.GALLERY, R.string.AttachmentKeyboard_gallery, R.drawable.symbol_album_tilt_24, isSelected = true))
+      add(PillAttachmentOption(AttachmentKeyboardButton.CAMERA, R.string.MediaRepository__camera, CoreUiR.drawable.symbol_camera_24))
+      add(PillAttachmentOption(AttachmentKeyboardButton.FILE, R.string.AttachmentKeyboard_file, R.drawable.symbol_file_24))
+      add(PillAttachmentOption(AttachmentKeyboardButton.LOCATION, R.string.AttachmentKeyboard_location, R.drawable.symbol_location_circle_24))
+      add(PillAttachmentOption(AttachmentKeyboardButton.CONTACT, R.string.AttachmentKeyboard_contact, CoreUiR.drawable.symbol_person_circle_24))
+      add(PillAttachmentOption(AttachmentKeyboardButton.POLL, R.string.AttachmentKeyboard_poll, R.drawable.symbol_poll_24))
+      if (isPaymentsAvailable) {
+        add(PillAttachmentOption(AttachmentKeyboardButton.PAYMENT, R.string.AttachmentKeyboard_payment, CoreUiR.drawable.symbol_payment_24))
+      }
+    }
+  }
+
+  val scrollState = rememberScrollState()
+
   Row(
     horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     verticalAlignment = Alignment.CenterVertically,
     modifier = modifier
   ) {
     Row(
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(2.dp),
       verticalAlignment = Alignment.CenterVertically,
       modifier = Modifier
         .weight(1f, fill = false)
-        .widthIn(max = 380.dp)
         .height(FLOATING_PILL_HEIGHT)
         .glassPane(CircleShape, backdrop)
         .padding(5.dp)
+        .clip(CircleShape)
+        .horizontalScroll(scrollState)
     ) {
-      FloatingPillOption(
-        iconRes = R.drawable.symbol_album_tilt_24,
-        label = stringResource(R.string.AttachmentKeyboard_gallery),
-        selected = activeTab == AttachmentSheetTab.GALLERY,
-        onClick = onGalleryClick,
-        modifier = Modifier.weight(1f)
-      )
-      FloatingPillOption(
-        iconRes = CoreUiR.drawable.symbol_camera_24,
-        label = stringResource(R.string.MediaRepository__camera),
-        selected = false,
-        onClick = onCameraClick,
-        modifier = Modifier.weight(1f)
-      )
-      FloatingPillOption(
-        iconRes = R.drawable.symbol_file_24,
-        label = stringResource(R.string.AttachmentKeyboard_file),
-        selected = false,
-        onClick = onFileClick,
-        modifier = Modifier.weight(1f)
-      )
-      FloatingPillOption(
-        iconRes = R.drawable.ic_more_horiz_24,
-        label = stringResource(R.string.SignalBottomActionBar_more),
-        selected = activeTab == AttachmentSheetTab.MORE,
-        onClick = onMoreClick,
-        modifier = Modifier.weight(1f)
-      )
+      options.forEach { option ->
+        FloatingPillOption(
+          iconRes = option.iconRes,
+          label = stringResource(option.labelRes),
+          selected = option.isSelected,
+          onClick = { onButtonClicked(option.button) }
+        )
+      }
     }
 
     AnimatedVisibility(
@@ -897,29 +852,21 @@ private fun FloatingPillOption(
   @DrawableRes iconRes: Int,
   label: String,
   selected: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier
+  onClick: () -> Unit
 ) {
-  val background by animateColorAsState(
-    targetValue = if (selected) colorResource(R.color.glass_selected) else Color.Transparent,
-    animationSpec = tween(TAB_ANIMATION_MS),
-    label = "pill_bg"
-  )
-  val tint by animateColorAsState(
-    targetValue = colorResource(if (selected) R.color.glass_ink else R.color.glass_dim),
-    animationSpec = tween(TAB_ANIMATION_MS),
-    label = "pill_tint"
-  )
+  val background = if (selected) colorResource(R.color.glass_selected) else Color.Transparent
+  val tint = colorResource(if (selected) R.color.glass_ink else R.color.glass_dim)
 
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
-    modifier = modifier
+    modifier = Modifier
       .fillMaxHeight()
+      .defaultMinSize(minWidth = 72.dp)
       .clip(CircleShape)
       .background(background)
-      .clickable(role = Role.Tab, onClick = onClick)
-      .padding(horizontal = 4.dp)
+      .clickable(role = Role.Button, onClick = onClick)
+      .padding(horizontal = 10.dp)
   ) {
     Icon(
       imageVector = ImageVector.vectorResource(iconRes),
@@ -935,8 +882,7 @@ private fun FloatingPillOption(
       fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
       fontSize = 11.sp,
       maxLines = 1,
-      softWrap = false,
-      overflow = TextOverflow.Ellipsis
+      softWrap = false
     )
   }
 }

@@ -620,6 +620,23 @@ fun KeyboardSheetScaffold(
     }
   }
 
+  val expandProgress: () -> Float = remember(sheetState) {
+    {
+      val partialOffset = sheetState.anchors.positionOf(SheetAnchor.PartiallyExpanded)
+      val expandedOffset = sheetState.anchors.positionOf(SheetAnchor.Expanded)
+      val offset = try {
+        sheetState.requireOffset()
+      } catch (_: IllegalStateException) {
+        Float.NaN
+      }
+      if (partialOffset.isNaN() || expandedOffset.isNaN() || offset.isNaN() || partialOffset <= expandedOffset) {
+        0f
+      } else {
+        ((partialOffset - offset) / (partialOffset - expandedOffset)).coerceIn(0f, 1f)
+      }
+    }
+  }
+
   Box(
     modifier = modifier
       .fillMaxSize()
@@ -734,7 +751,8 @@ fun KeyboardSheetScaffold(
           ) {
             CompositionLocalProvider(
               LocalKeyboardSheetController provides controller,
-              LocalKeyboardSheetDragRegion provides dragRegion
+              LocalKeyboardSheetDragRegion provides dragRegion,
+              LocalKeyboardSheetExpandProgress provides expandProgress
             ) {
               registry.contentFor(visibleKey)?.invoke()
             }

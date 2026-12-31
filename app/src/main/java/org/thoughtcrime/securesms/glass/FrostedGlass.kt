@@ -53,8 +53,8 @@ class FrostedGlass(
 
   private val lightStrength = when {
     !style.contourGlow -> 0f
-    isDark -> 1f
-    else -> 2f
+    isDark -> 0.32f
+    else -> 0.65f
   }
 
   private val blurRadius = BLUR_RADIUS_DP * density
@@ -180,7 +180,7 @@ class FrostedGlass(
     PANE(1f, 1f),
 
     /** Menus, which are darker. */
-    MENU(2.5f, 1.5f)
+    MENU(1.4f, 0.9f)
   }
 
   companion object {
@@ -231,7 +231,7 @@ class FrostedGlass(
 
       float lightBelow(float3 edge) {
         float gap = max(edge.z, 0.0) / density;
-        return min(max(1.0 - gap / 5.0, 0.0) * 0.082 * pow(max(edge.y, 0.0), 5.0) * strength, 1.0);
+        return min(max(1.0 - gap / 5.0, 0.0) * 0.025 * pow(max(edge.y, 0.0), 5.0) * strength, 1.0);
       }
 
       float coverOf(float3 edge) {
