@@ -91,7 +91,7 @@ fun View.drawAsTopItemDecoration(canvas: Canvas, parent: View, child: View, offs
   canvas.translate(left.toFloat(), top.toFloat())
   if (child.alpha < 1f) {
     // Fork: a new message fades in, and what is above it as well.
-    canvas.saveLayerAlpha(null, (child.alpha * 255).toInt())
+    canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (child.alpha * 255).toInt())
     draw(canvas)
     canvas.restore()
   } else {

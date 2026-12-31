@@ -124,6 +124,10 @@ open class Material3OnScrollHelper(
         val startChatFolderColor = ContextCompat.getColor(activity, startColorSet.chatFolderColorRes)
         val endChatFolderColor = ContextCompat.getColor(activity, endColorSet.chatFolderColorRes)
 
+        if (startToolbarColor == endToolbarColor && startChatFolderColor == endChatFolderColor) {
+          return
+        }
+
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
           duration = 200
           addUpdateListener {

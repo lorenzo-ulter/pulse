@@ -84,6 +84,7 @@ class CallLogFragment : Fragment(R.layout.call_log_fragment), CallLogAdapter.Cal
   }
 
   private val disposables = LifecycleDisposable()
+  private var searchActionDisposable: io.reactivex.rxjava3.disposables.Disposable? = null
   private val callLogContextMenu = CallLogContextMenu(this, this)
   private lateinit var callLogActionMode: CallLogActionMode
   private val conversationUpdateTick: ConversationUpdateTick = ConversationUpdateTick(this::onTimestampTick)
@@ -198,6 +199,12 @@ class CallLogFragment : Fragment(R.layout.call_log_fragment), CallLogAdapter.Cal
     )
   }
 
+  override fun onPause() {
+    searchActionDisposable?.dispose()
+    searchActionDisposable = null
+    super.onPause()
+  }
+
   override fun onResume() {
     super.onResume()
     initializeSearchAction()
@@ -238,7 +245,8 @@ class CallLogFragment : Fragment(R.layout.call_log_fragment), CallLogAdapter.Cal
   }
 
   private fun initializeSearchAction() {
-    disposables += mainToolbarViewModel.getSearchEventsFlowable().subscribeBy {
+    searchActionDisposable?.dispose()
+    searchActionDisposable = mainToolbarViewModel.getSearchEventsFlowable().subscribeBy {
       when (it) {
         MainToolbarViewModel.Event.Search.Close -> {
           viewModel.setSearchQuery("")

@@ -4012,6 +4012,8 @@ class ConversationFragment :
     }
 
     private var pendingHide = false
+    private var lastHeaderText: String? = null
+    private var lastHeaderTimestampDay: Long = Long.MIN_VALUE
 
     fun show() {
       if (binding.scrollDateHeader.text.isNullOrEmpty()) {
@@ -4027,7 +4029,19 @@ class ConversationFragment :
 
     fun bind(message: ConversationMessage?) {
       if (message != null) {
-        binding.scrollDateHeader.text = DateUtils.getConversationDateHeaderString(requireContext(), Locale.getDefault(), message.conversationTimestamp)
+        val timestamp = message.conversationTimestamp
+        // Fast check: messages within the same UTC 6-hour bucket almost always share the same local date;
+        // compare formatted text before touching TextView to avoid triggering a root ConstraintLayout relayout on every scroll frame.
+        val dayKey = timestamp / 3_600_000L
+        if (dayKey == lastHeaderTimestampDay && lastHeaderText != null) {
+          return
+        }
+        val formatted = DateUtils.getConversationDateHeaderString(requireContext(), Locale.getDefault(), timestamp)
+        lastHeaderTimestampDay = dayKey
+        if (formatted != lastHeaderText) {
+          lastHeaderText = formatted
+          binding.scrollDateHeader.text = formatted
+        }
       }
     }
 

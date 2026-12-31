@@ -297,9 +297,11 @@ public class ApplicationContext extends Application implements AppForegroundObse
 
     BatterySnapshotTracker.emit(this, "foreground");
 
-    AppDependencies.getFrameRateTracker().start();
+    if (BuildConfig.DEBUG || RemoteConfig.internalUser()) {
+      AppDependencies.getFrameRateTracker().start();
+      AppDependencies.getDeadlockDetector().start();
+    }
     AppDependencies.getMegaphoneRepository().onAppForegrounded();
-    AppDependencies.getDeadlockDetector().start();
     InAppPaymentKeepAliveJob.enqueueAndTrackTimeIfNecessary();
     FcmFetchManager.onForeground(this);
     startAnrDetector();
@@ -416,7 +418,9 @@ public class ApplicationContext extends Application implements AppForegroundObse
   }
 
   private void initializeRx() {
-    RxDogTag.install();
+    if (BuildConfig.DEBUG || RemoteConfig.internalUser()) {
+      RxDogTag.install();
+    }
     RxJavaPlugins.setInitIoSchedulerHandler(schedulerSupplier -> Schedulers.from(SignalExecutors.UNBOUNDED, true, false));
     RxJavaPlugins.setInitComputationSchedulerHandler(schedulerSupplier -> Schedulers.from(SignalExecutors.BOUNDED, true, false));
     RxJavaPlugins.setErrorHandler(e -> {
@@ -572,6 +576,8 @@ public class ApplicationContext extends Application implements AppForegroundObse
   }
 
   private void initializeTracer() {
+    boolean enableTracing = BuildConfig.DEBUG || RemoteConfig.internalUser();
+    Tracer.getInstance().setEnabled(enableTracing);
     if (RemoteConfig.internalUser()) {
       Tracer.getInstance().setMaxBufferSize(35_000);
     }

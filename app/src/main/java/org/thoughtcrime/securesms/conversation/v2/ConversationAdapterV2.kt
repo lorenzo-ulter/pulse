@@ -585,7 +585,12 @@ class ConversationAdapterV2(
       val oldState = isParentInScroll
       isParentInScroll = newState != RecyclerView.SCROLL_STATE_IDLE
       if (isParentInScroll != oldState) {
-        notifyItemRangeChanged(0, itemCount, ConversationAdapterBridge.PAYLOAD_PARENT_SCROLLING)
+        for (i in 0 until recyclerView.childCount) {
+          when (val holder = recyclerView.getChildViewHolder(recyclerView.getChildAt(i))) {
+            is ConversationViewHolder -> holder.bindable.setParentScrolling(isParentInScroll)
+            is V2ConversationItemTextOnlyViewHolder -> holder.setParentScrolling(isParentInScroll)
+          }
+        }
       }
     }
   }

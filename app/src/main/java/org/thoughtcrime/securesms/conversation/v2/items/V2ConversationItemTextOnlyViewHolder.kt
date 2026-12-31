@@ -205,14 +205,17 @@ open class V2ConversationItemTextOnlyViewHolder<Model : MappingModel<Model>>(
     invalidateFooterDrawable(coordinateRoot)
   }
 
+  fun setParentScrolling(isScrolling: Boolean) {
+    val target = if (isScrolling) null else bodyBubbleLayoutTransition
+    if (binding.bodyWrapper.layoutTransition !== target) {
+      binding.bodyWrapper.layoutTransition = target
+    }
+  }
+
   override fun bind(model: Model) {
     var hasProcessedSupportedPayload = false
 
-    binding.bodyWrapper.layoutTransition = if (conversationContext.isParentInScroll) {
-      null
-    } else {
-      bodyBubbleLayoutTransition
-    }
+    setParentScrolling(conversationContext.isParentInScroll)
 
     if (ConversationAdapterBridge.PAYLOAD_PARENT_SCROLLING in payload) {
       if (payload.size == 1) {

@@ -66,7 +66,7 @@ class DraftRepository(
 
   fun getShareOrDraftData(): Maybe<Pair<ShareOrDraftData?, Drafts?>> {
     return MaybeCompat.fromCallable { getShareOrDraftDataInternal() }
-      .observeOn(Schedulers.io())
+      .subscribeOn(Schedulers.io())
   }
 
   /**

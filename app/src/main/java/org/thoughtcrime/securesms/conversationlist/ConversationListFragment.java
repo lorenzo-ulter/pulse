@@ -240,6 +240,7 @@ public class ConversationListFragment extends MainFragment implements Conversati
   private SignalBottomActionBar                  bottomActionBar;
   private SignalContextMenu                      activeContextMenu;
   private LifecycleDisposable                    lifecycleDisposable;
+  private final io.reactivex.rxjava3.disposables.CompositeDisposable resumeDisposables = new io.reactivex.rxjava3.disposables.CompositeDisposable();
   private ChatFolderAdapter                      chatFolderAdapter;
   private RecyclerView.SmoothScroller            smoothScroller;
 
@@ -552,6 +553,7 @@ public class ConversationListFragment extends MainFragment implements Conversati
   public void onResume() {
     super.onResume();
 
+    resumeDisposables.clear();
     initializeSearchListener();
     initializeFilterListener();
     SpoilerAnnotation.resetRevealedSpoilers();
@@ -600,6 +602,12 @@ public class ConversationListFragment extends MainFragment implements Conversati
     if (this.bannerManager != null) {
       this.bannerManager.updateContent(bannerView.get());
     }
+  }
+
+  @Override
+  public void onPause() {
+    resumeDisposables.clear();
+    super.onPause();
   }
 
   @Override
@@ -739,14 +747,14 @@ public class ConversationListFragment extends MainFragment implements Conversati
   }
 
   private void initializeSearchListener() {
-    lifecycleDisposable.add(
+    resumeDisposables.add(
         viewModel.getFilterRequestState().subscribe(request -> {
           updateSearchToolbarHint(request);
           contactSearchViewModel.setConversationFilterRequest(request);
         })
     );
 
-    lifecycleDisposable.add(
+    resumeDisposables.add(
         mainToolbarViewModel.getSearchEventsFlowable().subscribe(event -> {
           if (event instanceof MainToolbarViewModel.Event.Search.Open) {
             onSearchOpen();
@@ -760,7 +768,7 @@ public class ConversationListFragment extends MainFragment implements Conversati
   }
 
   private void initializeFilterListener() {
-    lifecycleDisposable.add(
+    resumeDisposables.add(
         mainToolbarViewModel.getChatEventsFlowable().subscribe(event -> {
           if (event instanceof MainToolbarViewModel.Event.Chats.ApplyFilter) {
             handleFilterUnreadChats();

@@ -204,11 +204,31 @@ open class SignalDatabase(private val context: Application, databaseSecret: Data
   open val rawWritableDatabase: net.zetetic.database.sqlcipher.SQLiteDatabase
     get() = super.writableDatabase
 
+  @Volatile
+  private var cachedReadableWrapper: SignalSQLiteDatabase? = null
+
+  @Volatile
+  private var cachedWritableWrapper: SignalSQLiteDatabase? = null
+
   open val signalReadableDatabase: SignalSQLiteDatabase
-    get() = SignalSQLiteDatabase(super.readableDatabase)
+    get() {
+      val raw = super.readableDatabase
+      val cached = cachedReadableWrapper
+      if (cached != null && cached.sqlCipherDatabase === raw) {
+        return cached
+      }
+      return SignalSQLiteDatabase(raw).also { cachedReadableWrapper = it }
+    }
 
   open val signalWritableDatabase: SignalSQLiteDatabase
-    get() = SignalSQLiteDatabase(super.writableDatabase)
+    get() {
+      val raw = super.writableDatabase
+      val cached = cachedWritableWrapper
+      if (cached != null && cached.sqlCipherDatabase === raw) {
+        return cached
+      }
+      return SignalSQLiteDatabase(raw).also { cachedWritableWrapper = it }
+    }
 
   override val sqlCipherDatabase: net.zetetic.database.sqlcipher.SQLiteDatabase
     get() = super.writableDatabase

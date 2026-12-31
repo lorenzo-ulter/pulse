@@ -11,6 +11,9 @@ import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -30,11 +33,11 @@ class ScrollTint internal constructor(
 ) {
   /** For a bar that content scrolls under. */
   val barColor: Color
-    get() = lerp(restColor, scrolledColor, progress.value)
+    get() = if (restColor == scrolledColor) restColor else lerp(restColor, scrolledColor, progress.value)
 
   /** For something sitting on such a bar that has to stand out from it, which takes the colour the bar is leaving. */
   val onBarColor: Color
-    get() = lerp(scrolledColor, restColor, progress.value)
+    get() = if (restColor == scrolledColor) restColor else lerp(scrolledColor, restColor, progress.value)
 }
 
 /**
@@ -42,9 +45,15 @@ class ScrollTint internal constructor(
  */
 @Composable
 fun rememberScrollTint(isScrolled: Boolean): ScrollTint {
-  val progress = animateFloatAsState(targetValue = if (isScrolled) 1f else 0f, animationSpec = tween(durationMillis = SCROLL_TINT_DURATION_MS), label = "scroll-tint")
   val restColor = colorResource(R.color.glass_clear)
   val scrolledColor = colorResource(R.color.glass_clear)
+
+  if (restColor == scrolledColor) {
+    val staticProgress = remember { mutableFloatStateOf(0f) }
+    return remember(restColor) { ScrollTint(staticProgress, restColor, scrolledColor) }
+  }
+
+  val progress = animateFloatAsState(targetValue = if (isScrolled) 1f else 0f, animationSpec = tween(durationMillis = SCROLL_TINT_DURATION_MS), label = "scroll-tint")
 
   return remember(progress, restColor, scrolledColor) { ScrollTint(progress, restColor, scrolledColor) }
 }
@@ -66,5 +75,6 @@ fun TintMainToolbarOnScroll(tint: ScrollTint, mainToolbarViewModel: MainToolbarV
  */
 @Composable
 fun TintMainToolbarOnScroll(listState: ScrollableState, mainToolbarViewModel: MainToolbarViewModel) {
-  TintMainToolbarOnScroll(rememberScrollTint(isScrolled = listState.canScrollBackward), mainToolbarViewModel)
+  val isScrolled by remember(listState) { derivedStateOf { listState.canScrollBackward } }
+  TintMainToolbarOnScroll(rememberScrollTint(isScrolled = isScrolled), mainToolbarViewModel)
 }
