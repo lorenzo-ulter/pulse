@@ -31,6 +31,8 @@ import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.withClip
+import androidx.core.graphics.withSave
+import androidx.core.view.isVisible
 import org.signal.core.ui.util.ViewUtil
 import org.thoughtcrime.securesms.R
 import kotlin.math.ceil
@@ -52,9 +54,15 @@ class GlassBackdropLayout @JvmOverloads constructor(
   var spaceBelow: Int = 0
     private set
 
-  private val backdrop: Backdrop? = if (Build.VERSION.SDK_INT >= 31) Backdrop() else null
+  private val backdrop: Backdrop? = if (Build.VERSION.SDK_INT >= 31) Backdrop(ViewUtil.dpToPx(context, BLUR_RADIUS_DP).toFloat()) else null
   private val panes = mutableListOf<View>()
   private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+
+  private val topFadePx = ViewUtil.dpToPx(context, TOP_FADE_DP).toFloat()
+  private var topFadeShader: LinearGradient? = null
+  private var bottomFadeShader: LinearGradient? = null
+  private var cachedFadeHeight = -1
+  private var cachedFadeSpaceBelow = -1
 
   init {
     clipChildren = false
@@ -76,7 +84,9 @@ class GlassBackdropLayout @JvmOverloads constructor(
 
     toolbar.setOnHierarchyChangeListener(object : OnHierarchyChangeListener {
       override fun onChildViewAdded(parent: View, child: View) = frostToolbarChild(child)
-      override fun onChildViewRemoved(parent: View, child: View) = Unit
+      override fun onChildViewRemoved(parent: View, child: View) {
+        panes.remove(child)
+      }
     })
   }
 
@@ -129,37 +139,55 @@ class GlassBackdropLayout @JvmOverloads constructor(
 
   private fun refreshPanes() {
     for (i in panes.indices) {
-      panes[i].invalidate()
+      val pane = panes[i]
+      if (pane.isVisible && pane.isAttachedToWindow) {
+        pane.invalidate()
+      }
     }
   }
 
   override fun dispatchDraw(canvas: Canvas) {
-    val height = height + spaceBelow
+    val totalHeight = height + spaceBelow
 
-    if (Build.VERSION.SDK_INT >= 31 && backdrop != null && canvas.isHardwareAccelerated) {
-      backdrop.record(width, height) { super.dispatchDraw(it) }
+    if (Build.VERSION.SDK_INT >= 31 && backdrop != null && canvas.isHardwareAccelerated && width > 0 && totalHeight > 0) {
+      backdrop.record(width, totalHeight) { super.dispatchDraw(it) }
       canvas.drawRenderNode(backdrop.content)
     } else {
       super.dispatchDraw(canvas)
     }
 
-    if (canvas.isHardwareAccelerated) {
-      fade(canvas, gone = 0f, solid = ViewUtil.dpToPx(context, TOP_FADE_DP).toFloat())
+    if (canvas.isHardwareAccelerated && width > 0 && totalHeight > 0) {
+      ensureFadeShaders(totalHeight)
+      fadePaint.shader = topFadeShader
+      canvas.drawRect(0f, 0f, width.toFloat(), topFadePx, fadePaint)
       if (spaceBelow > 0) {
-        fade(canvas, gone = height.toFloat(), solid = height - spaceBelow * BOTTOM_FADE)
+        fadePaint.shader = bottomFadeShader
+        val solidY = totalHeight - spaceBelow * BOTTOM_FADE
+        canvas.drawRect(0f, solidY, width.toFloat(), totalHeight.toFloat(), fadePaint)
       }
     }
   }
 
-  /** Fades the content between the height where it is [gone] and the one where it is [solid]. */
-  private fun fade(canvas: Canvas, gone: Float, solid: Float) {
-    fadePaint.shader = LinearGradient(0f, gone, 0f, solid, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
-    canvas.drawRect(0f, minOf(gone, solid), width.toFloat(), maxOf(gone, solid), fadePaint)
+  private fun ensureFadeShaders(totalHeight: Int) {
+    if (topFadeShader == null) {
+      topFadeShader = LinearGradient(0f, 0f, 0f, topFadePx, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
+    }
+    if (spaceBelow > 0 && (bottomFadeShader == null || cachedFadeHeight != totalHeight || cachedFadeSpaceBelow != spaceBelow)) {
+      cachedFadeHeight = totalHeight
+      cachedFadeSpaceBelow = spaceBelow
+      val gone = totalHeight.toFloat()
+      val solid = totalHeight - spaceBelow * BOTTOM_FADE
+      bottomFadeShader = LinearGradient(0f, gone, 0f, solid, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
+    }
   }
 
   @RequiresApi(31)
-  private class Backdrop {
+  private class Backdrop(blurRadiusPx: Float) {
     val content = RenderNode("glass content")
+    val blurred = RenderNode("glass blurred").apply {
+      val scaledRadius = blurRadiusPx * BLUR_SCALE
+      setRenderEffect(RenderEffect.createBlurEffect(scaledRadius, scaledRadius, Shader.TileMode.CLAMP))
+    }
 
     inline fun record(width: Int, height: Int, draw: (Canvas) -> Unit) {
       content.setPosition(0, 0, width, height)
@@ -169,14 +197,22 @@ class GlassBackdropLayout @JvmOverloads constructor(
       } finally {
         content.endRecording()
       }
+
+      // Downscale once and run a single GPU blur shared by every glass pane on screen.
+      val scaledW = ceil(width * BLUR_SCALE).toInt().coerceAtLeast(1)
+      val scaledH = ceil(height * BLUR_SCALE).toInt().coerceAtLeast(1)
+      blurred.setPosition(0, 0, scaledW, scaledH)
+      val blurCanvas = blurred.beginRecording(scaledW, scaledH)
+      try {
+        blurCanvas.scale(BLUR_SCALE, BLUR_SCALE)
+        blurCanvas.drawRenderNode(content)
+      } finally {
+        blurred.endRecording()
+      }
     }
   }
 
   private inner class GlassPaneDrawable(private val pane: View, private val radius: Float) : Drawable() {
-    private val blur: RenderNode? = if (Build.VERSION.SDK_INT >= 31) blurNode() else null
-    private val blurRadius = ViewUtil.dpToPx(context, BLUR_RADIUS_DP)
-    private val margin = blurRadius * 2
-
     /** How far the pane reaches above its view, while it shrinks to it. */
     var extraTop = 0f
 
@@ -196,9 +232,6 @@ class GlassBackdropLayout @JvmOverloads constructor(
     private val tint = ContextCompat.getColor(context, R.color.glass_pane_chat)
     private val tintWithoutBlur = ContextCompat.getColor(context, R.color.glass_pane_no_blur)
 
-    @RequiresApi(31)
-    private fun blurNode() = RenderNode("glass pane")
-
     override fun draw(canvas: Canvas) {
       if (bounds.isEmpty) return
 
@@ -217,36 +250,27 @@ class GlassBackdropLayout @JvmOverloads constructor(
 
     @RequiresApi(31)
     private fun drawBlur(canvas: Canvas): Boolean {
-      val content = backdrop?.content ?: return false
-      if (blur == null || !canvas.isHardwareAccelerated || !content.hasDisplayList()) return false
+      val blurredNode = backdrop?.blurred ?: return false
+      if (!canvas.isHardwareAccelerated || !blurredNode.hasDisplayList()) return false
 
       pane.getLocationInWindow(paneLocation)
       this@GlassBackdropLayout.getLocationInWindow(contentLocation)
 
-      val width = bounds.width() + margin * 2
-      val above = margin + ceil(extraTop).toInt()
-      val height = bounds.height() + above + margin
-      blur.setPosition(-margin, -above, width - margin, height - above)
-      blur.setRenderEffect(RenderEffect.createBlurEffect(blurRadius.toFloat(), blurRadius.toFloat(), Shader.TileMode.DECAL))
-
-      val recording = blur.beginRecording(width, height)
-      try {
-        recording.translate(
-          (margin + contentLocation[0] - paneLocation[0]).toFloat(),
-          (above + contentLocation[1] - paneLocation[1]).toFloat()
-        )
-        recording.drawRenderNode(content)
-      } finally {
-        blur.endRecording()
-      }
-
       canvas.drawPath(path, erasePaint)
-      canvas.withClip(path) { drawRenderNode(blur) }
+      canvas.withSave {
+        clipPath(path)
+        translate(
+          (contentLocation[0] - paneLocation[0]).toFloat(),
+          (contentLocation[1] - paneLocation[1]).toFloat()
+        )
+        scale(INV_BLUR_SCALE, INV_BLUR_SCALE)
+        drawRenderNode(blurredNode)
+      }
       return true
     }
 
     override fun getOutline(outline: Outline) {
-      outline.setRoundRect(Rect(bounds), radius)
+      outline.setRoundRect(bounds, radius)
       outline.alpha = 0f
     }
 
@@ -281,6 +305,8 @@ class GlassBackdropLayout @JvmOverloads constructor(
 
     private const val SEARCH_GAP_DP = 8
     private const val BLUR_RADIUS_DP = 24
+    private const val BLUR_SCALE = 0.25f
+    private const val INV_BLUR_SCALE = 1f / BLUR_SCALE
     private const val TOP_FADE_DP = 36
 
     /** The part of the space below that the content fades out in. */
