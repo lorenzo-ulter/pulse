@@ -284,6 +284,11 @@ public class MediaRepository {
   }
 
   @WorkerThread
+  private @NonNull List<Media> getMediaInBucket(@NonNull Context context, @NonNull String bucketId, @NonNull Uri contentUri, boolean isImage) {
+    return getMediaInBucket(context, bucketId, contentUri, isImage, MAX_MEDIA_ITEMS);
+  }
+
+  @WorkerThread
   private @NonNull List<Media> getMediaInBucket(@NonNull Context context, @NonNull String bucketId, @NonNull Uri contentUri, boolean isImage, int limit) {
     int         effectiveLimit = Math.min(limit, MAX_MEDIA_ITEMS);
     List<Media> media          = new ArrayList<>(Math.min(effectiveLimit, 128));
