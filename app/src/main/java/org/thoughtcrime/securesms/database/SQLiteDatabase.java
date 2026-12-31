@@ -69,20 +69,35 @@ public class SQLiteDatabase implements SupportSQLiteDatabase {
   }
 
   private void traceLockStart() {
+    if (!tracer.isEnabled()) {
+      return;
+    }
     tracer.start(NAME_LOCK, Tracer.TrackId.DB_LOCK, KEY_THREAD, Thread.currentThread().getName());
   }
 
   private void traceLockEnd() {
+    if (!tracer.isEnabled()) {
+      return;
+    }
     tracer.end(NAME_LOCK, Tracer.TrackId.DB_LOCK);
   }
 
   private void trace(String methodName, Runnable runnable) {
+    if (!tracer.isEnabled()) {
+      runnable.run();
+      return;
+    }
     tracer.start(methodName);
     runnable.run();
     tracer.end(methodName);
   }
 
   private void traceSql(String methodName, String query, boolean locked, Runnable returnable) {
+    if (!tracer.isEnabled()) {
+      returnable.run();
+      return;
+    }
+
     if (locked) {
       traceLockStart();
     }
@@ -105,6 +120,10 @@ public class SQLiteDatabase implements SupportSQLiteDatabase {
   }
 
   private <E> E traceSql(String methodName, String table, String query, boolean locked, Returnable<E> returnable) {
+    if (!tracer.isEnabled()) {
+      return returnable.run();
+    }
+
     if (locked) {
       traceLockStart();
     }
@@ -308,7 +327,7 @@ public class SQLiteDatabase implements SupportSQLiteDatabase {
     } else {
       trace("beginTransaction()", () -> {
         long waitStartNs = System.nanoTime();
-        wrapped.beginTransactionWithListener(new SQLiteTransactionListener() {
+        wrapped.beginTransactionWithListenerNonExclusive(new SQLiteTransactionListener() {
           @Override
           public void onBegin() { }
 
@@ -351,10 +370,12 @@ public class SQLiteDatabase implements SupportSQLiteDatabase {
       }
     }
     Set<Runnable> tasks = getPostSuccessfulTransactionTasks();
-    for (Runnable r : new HashSet<>(tasks)) {
-      r.run();
+    if (!tasks.isEmpty()) {
+      for (Runnable r : new HashSet<>(tasks)) {
+        r.run();
+      }
+      tasks.clear();
     }
-    tasks.clear();
   }
 
   public void setTransactionSuccessful() {

@@ -17,6 +17,12 @@ object GlassStyle {
   private const val AVATAR_SATURATION = 0.12f
   private const val AVATAR_LIGHTNESS = 0.37f
 
+  @Volatile private var regularFont: Typeface? = null
+  @Volatile private var mediumFont: Typeface? = null
+  @Volatile private var semiboldFont: Typeface? = null
+
+  private val hslScratch = ThreadLocal.withInitial { FloatArray(3) }
+
   /** Unread chats stand out by weight and brightness, not by color. */
   @JvmStatic
   fun styleChatRow(name: TextView, preview: TextView, date: TextView, isRead: Boolean) {
@@ -24,17 +30,27 @@ object GlassStyle {
     val ink = ContextCompat.getColor(context, R.color.glass_ink)
     val quiet = if (isRead) ContextCompat.getColor(context, R.color.glass_dim) else ink
 
-    name.typeface = font(context, if (isRead) CoreUiR.font.glass_sans_medium else CoreUiR.font.glass_sans_semibold)
-    preview.setTextColor(quiet)
-    date.typeface = font(context, CoreUiR.font.glass_sans_regular)
-    date.setTextColor(quiet)
+    val nameFont = if (isRead) medium(context) else semibold(context)
+    if (name.typeface !== nameFont) {
+      name.typeface = nameFont
+    }
+    if (preview.currentTextColor != quiet) {
+      preview.setTextColor(quiet)
+    }
+    val dateFont = regular(context)
+    if (date.typeface !== dateFont) {
+      date.typeface = dateFont
+    }
+    if (date.currentTextColor != quiet) {
+      date.setTextColor(quiet)
+    }
   }
 
   /** The muted, nearly grey version of an avatar color. */
   @JvmStatic
   @ColorInt
   fun mutedAvatarColor(@ColorInt color: Int): Int {
-    val hsl = FloatArray(3)
+    val hsl = hslScratch.get()!!
     ColorUtils.colorToHSL(color, hsl)
     hsl[1] = minOf(hsl[1], AVATAR_SATURATION)
     hsl[2] = AVATAR_LIGHTNESS
@@ -50,5 +66,7 @@ object GlassStyle {
   @ColorInt
   const val AVATAR_INK: Int = Color.WHITE
 
-  private fun font(context: Context, id: Int): Typeface? = ResourcesCompat.getFont(context, id)
+  private fun regular(context: Context): Typeface? = regularFont ?: ResourcesCompat.getFont(context.applicationContext, CoreUiR.font.glass_sans_regular)?.also { regularFont = it }
+  private fun medium(context: Context): Typeface? = mediumFont ?: ResourcesCompat.getFont(context.applicationContext, CoreUiR.font.glass_sans_medium)?.also { mediumFont = it }
+  private fun semibold(context: Context): Typeface? = semiboldFont ?: ResourcesCompat.getFont(context.applicationContext, CoreUiR.font.glass_sans_semibold)?.also { semiboldFont = it }
 }

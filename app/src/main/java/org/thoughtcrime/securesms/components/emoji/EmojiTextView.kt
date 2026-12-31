@@ -149,12 +149,18 @@ open class EmojiTextView @JvmOverloads constructor(
 
   /** Caps the text at [maxLength] characters, followed by an ellipsis and the overflow text. -1 for no limit. */
   fun setMaxLength(maxLength: Int) {
+    if (this.maxLength == maxLength) {
+      return
+    }
     this.maxLength = maxLength
     onDisplayInputsChanged()
   }
 
   /** Text shown after the ellipsis whenever the text is cut short, e.g. "Read more". */
   fun setOverflowText(overflowText: CharSequence?) {
+    if (this.overflowText == overflowText) {
+      return
+    }
     this.overflowText = overflowText
     onDisplayInputsChanged()
   }
@@ -516,15 +522,30 @@ open class EmojiTextView @JvmOverloads constructor(
   }
 
   private fun longestParagraphWidth(text: CharSequence): Float {
-    if (text.isEmpty()) {
+    val length = text.length
+    if (length == 0) {
       return 0f
     }
 
     val paragraphLimit = if (maxLines > 0) maxLines else Int.MAX_VALUE
-    return text.toString()
-      .split("\n")
-      .take(paragraphLimit)
-      .maxOfOrNull { paint.measureText(it) } ?: 0f
+    var maxWidth = 0f
+    var start = 0
+    var count = 0
+    while (start <= length && count < paragraphLimit) {
+      var end = start
+      while (end < length && text[end] != '\n') {
+        end++
+      }
+      if (end > start) {
+        val w = paint.measureText(text, start, end)
+        if (w > maxWidth) {
+          maxWidth = w
+        }
+      }
+      count++
+      start = end + 1
+    }
+    return maxWidth
   }
 
   // endregion

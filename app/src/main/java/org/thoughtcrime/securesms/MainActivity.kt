@@ -77,7 +77,9 @@ import io.reactivex.rxjava3.subjects.PublishSubject
 import io.reactivex.rxjava3.subjects.Subject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -402,11 +404,18 @@ class MainActivity :
     }
 
     setContent {
-      val mainToolbarState by toolbarViewModel.state.collectAsStateWithLifecycle()
-      val mainNavigationState by mainNavigationViewModel.mainNavigationBarState.collectAsStateWithLifecycle()
+      val toolbarMode by remember(toolbarViewModel) {
+        toolbarViewModel.state.map { it.mode }.distinctUntilChanged()
+      }.collectAsStateWithLifecycle(initialValue = toolbarViewModel.state.value.mode)
+      val toolbarDestination by remember(toolbarViewModel) {
+        toolbarViewModel.state.map { it.destination }.distinctUntilChanged()
+      }.collectAsStateWithLifecycle(initialValue = toolbarViewModel.state.value.destination)
+      val currentListLocation by remember(mainNavigationViewModel) {
+        mainNavigationViewModel.mainNavigationBarState.map { it.currentListLocation }.distinctUntilChanged()
+      }.collectAsStateWithLifecycle(initialValue = mainNavigationViewModel.mainNavigationBarState.value.currentListLocation)
 
-      LaunchedEffect(mainNavigationState.currentListLocation) {
-        when (mainNavigationState.currentListLocation) {
+      LaunchedEffect(currentListLocation) {
+        when (currentListLocation) {
           MainListRoute.Chats -> toolbarViewModel.presentToolbarForConversationListFragment()
           MainListRoute.Archive -> toolbarViewModel.presentToolbarForConversationListArchiveFragment()
           MainListRoute.Calls -> toolbarViewModel.presentToolbarForCallLogFragment()
@@ -414,9 +423,9 @@ class MainActivity :
         }
       }
 
-      val isActionModeActive = mainToolbarState.mode == MainToolbarMode.ACTION_MODE
-      val isSearchModeActive = mainToolbarState.mode == MainToolbarMode.SEARCH
-      val isBackHandlerEnabled = mainToolbarState.destination != MainListRoute.Chats && !isActionModeActive && !isSearchModeActive
+      val isActionModeActive = toolbarMode == MainToolbarMode.ACTION_MODE
+      val isSearchModeActive = toolbarMode == MainToolbarMode.SEARCH
+      val isBackHandlerEnabled = toolbarDestination != MainListRoute.Chats && !isActionModeActive && !isSearchModeActive
 
       BackHandler(enabled = isBackHandlerEnabled) {
         mainNavigationViewModel.onEvent(MainNavigationEvents.GoToList(MainListRoute.Chats))
@@ -431,14 +440,14 @@ class MainActivity :
       }
 
       val focusManager = LocalFocusManager.current
-      LaunchedEffect(mainToolbarState.mode) {
-        if (mainToolbarState.mode == MainToolbarMode.ACTION_MODE) {
+      LaunchedEffect(toolbarMode) {
+        if (toolbarMode == MainToolbarMode.ACTION_MODE) {
           focusManager.clearFocus()
         }
       }
 
       val isSplitPane = LocalResources.current.rememberIsSplitPane()
-      val contentLayoutData = rememberListDetailPaneMetrics(listPaddingStart = mainToolbarState.mode.listPaddingStart)
+      val contentLayoutData = rememberListDetailPaneMetrics(listPaddingStart = toolbarMode.listPaddingStart)
 
       MainContainer {
         val detailLocation by mainNavigationViewModel.detailLocation.collectAsStateWithLifecycle()
@@ -474,7 +483,7 @@ class MainActivity :
         val paneLayout = rememberMainPaneLayout(
           contentLayoutData = contentLayoutData,
           maxWidth = maxWidth,
-          toolbarMode = mainToolbarState.mode,
+          toolbarMode = toolbarMode,
           paneAnchor = paneAnchor
         )
 
@@ -537,7 +546,6 @@ class MainActivity :
     mediaController = VoiceNoteMediaController(this, true)
 
     handleDeepLinkIntent(intent, isNewActivity = true)
-    CachedInflater.from(this).clear()
 
     lifecycleDisposable += vitalsViewModel.vitalsState.subscribe(this::presentVitalsState)
     SignalTrace.endSection()

@@ -82,10 +82,11 @@ class ConversationAdapterV2(
   }
 
   private val _selected = hashSetOf<MultiselectPart>()
+  private val unmodifiableSelected: Set<MultiselectPart> = java.util.Collections.unmodifiableSet(_selected)
   private var adapterPosition = RecyclerView.NO_POSITION
 
   override val selectedItems: Set<MultiselectPart>
-    get() = _selected.toSet()
+    get() = unmodifiableSelected
 
   override var searchQuery: String = ""
   private var inlineContent: ConversationMessage? = null
@@ -166,8 +167,9 @@ class ConversationAdapterV2(
   }
 
   override fun onViewRecycled(holder: MappingViewHolder<*>) {
-    if (holder is ConversationViewHolder) {
-      holder.bindable.unbind()
+    when (holder) {
+      is ConversationViewHolder<*> -> holder.bindable.unbind()
+      is V2ConversationItemTextOnlyViewHolder<*> -> holder.unbind()
     }
   }
 
@@ -585,7 +587,12 @@ class ConversationAdapterV2(
       val oldState = isParentInScroll
       isParentInScroll = newState != RecyclerView.SCROLL_STATE_IDLE
       if (isParentInScroll != oldState) {
-        notifyItemRangeChanged(0, itemCount, ConversationAdapterBridge.PAYLOAD_PARENT_SCROLLING)
+        for (i in 0 until recyclerView.childCount) {
+          when (val holder = recyclerView.getChildViewHolder(recyclerView.getChildAt(i))) {
+            is ConversationViewHolder<*> -> holder.bindable.setParentScrolling(isParentInScroll)
+            is V2ConversationItemTextOnlyViewHolder<*> -> holder.setParentScrolling(isParentInScroll)
+          }
+        }
       }
     }
   }

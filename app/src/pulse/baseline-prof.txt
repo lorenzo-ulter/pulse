@@ -1,0 +1,14 @@
+# Pulse hot UI, frosted glass, animation, and custom theme classes for ART AOT compilation.
+HSPLorg/thoughtcrime/securesms/glass/**;->**(**)**
+Lorg/thoughtcrime/securesms/glass/**;
+HSPLorg/thoughtcrime/securesms/customtheme/**;->**(**)**
+Lorg/thoughtcrime/securesms/customtheme/**;
+HSPLorg/signal/core/ui/compose/theme/GlassSansKt;->**(**)**
+HSPLorg/signal/core/ui/compose/theme/SignalThemeKt;->**(**)**
+HSPLorg/thoughtcrime/securesms/conversation/v2/ConversationFragment;->**(**)**
+HSPLorg/thoughtcrime/securesms/conversation/v2/ConversationAdapterV2;->**(**)**
+HSPLorg/thoughtcrime/securesms/conversation/v2/items/V2ConversationItemTextOnlyViewHolder;->**(**)**
+HSPLorg/thoughtcrime/securesms/conversation/v2/items/ChatColorsDrawable;->**(**)**
+HSPLorg/thoughtcrime/securesms/conversation/v2/ConversationItemDecorations;->**(**)**
+HSPLorg/thoughtcrime/securesms/conversationlist/ConversationListItem;->**(**)**
+HSPLorg/thoughtcrime/securesms/MainActivity;->**(**)**

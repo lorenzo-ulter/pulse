@@ -59,6 +59,12 @@ class FrostedGlass(
 
   private val blurRadius = BLUR_RADIUS_DP * density
 
+  /** Downscaled blur radius for the single-pass shared backdrop blur. */
+  val scaledBlurRadius = blurRadius * BLUR_SCALE
+
+  /** Extra pixels needed below the piece for the colored contour light that spills below it. */
+  val lightBelowPx = kotlin.math.ceil(LIGHT_BELOW_DP * density).toInt()
+
   /**
    * The room the blurred copy needs around the piece. What is further away hardly shows in the blur, but costs as much to
    * draw. There is enough in it for the light below the piece too.
@@ -72,6 +78,29 @@ class FrostedGlass(
     maskFilter = BlurMaskFilter(SHADOW_BLUR_DP * density, BlurMaskFilter.Blur.NORMAL)
   }
   private val lightShader: RuntimeShader? = if (Build.VERSION.SDK_INT >= 33) RuntimeShader(LIGHT_SHADER) else null
+
+  /**
+   * Blur-only effect for a single shared [BLUR_SCALE]-downscaled backdrop node, avoiding per-pane full-res blurs.
+   */
+  @RequiresApi(31)
+  fun backdropBlurEffect(): RenderEffect {
+    return RenderEffect.createBlurEffect(scaledBlurRadius, scaledBlurRadius, Shader.TileMode.CLAMP)
+  }
+
+  /**
+   * Contour glow, vivid boost, and tint applied on top of an already-blurred backdrop (Android 13+).
+   * Returns null before Android 13 where [drawOverBlur] draws the tint and gradient light instead.
+   */
+  @RequiresApi(31)
+  fun finishEffect(left: Float, top: Float, width: Float, height: Float, radius: Float): RenderEffect? {
+    if (Build.VERSION.SDK_INT < 33) return null
+
+    val shader = RuntimeShader(GLASS_SHADER).apply {
+      setShape(left, top, width, height, radius)
+      setFloatUniform("tint", Color.red(tint) / 255f, Color.green(tint) / 255f, Color.blue(tint) / 255f, Color.alpha(tint) / 255f)
+    }
+    return RenderEffect.createRuntimeShaderEffect(shader, "content")
+  }
 
   /**
    * Turns a copy of the content into the finished glass, or only blurs it before Android 13. The piece starts at
@@ -154,17 +183,19 @@ class FrostedGlass(
     MENU(2.5f, 1.5f)
   }
 
-  private companion object {
+  companion object {
     const val BLUR_RADIUS_DP = 28f
-    const val SHADOW_BLUR_DP = 10f
-    const val SHADOW_OFFSET_DP = 4f
-    const val SHADOW_COLOR = 0x2E000000
+    const val BLUR_SCALE = 0.25f
+    const val INV_BLUR_SCALE = 1f / BLUR_SCALE
+    private const val SHADOW_BLUR_DP = 10f
+    private const val SHADOW_OFFSET_DP = 4f
+    private const val SHADOW_COLOR = 0x2E000000
 
     /** How far the light falls below the piece, the same as in [SHAPE]. */
     const val LIGHT_BELOW_DP = 5f
 
-    val OLD_LIGHT = intArrayOf(0x1AFFFFFF, 0x03FFFFFF, 0x03FFFFFF, 0x24FFFFFF)
-    val OLD_LIGHT_STOPS = floatArrayOf(0f, 0.3f, 0.6f, 1f)
+    private val OLD_LIGHT = intArrayOf(0x1AFFFFFF, 0x03FFFFFF, 0x03FFFFFF, 0x24FFFFFF)
+    private val OLD_LIGHT_STOPS = floatArrayOf(0f, 0.3f, 0.6f, 1f)
 
     /**
      * The rounded rectangle and the light on it. [edgeOf] gives the way to the nearest edge and the distance to it, which

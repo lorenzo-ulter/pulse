@@ -12,7 +12,6 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RenderNode
 import android.graphics.Shader
@@ -29,7 +28,8 @@ import androidx.appcompat.widget.ActionMenuView
 import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.withClip
+import androidx.core.graphics.withSave
+import androidx.core.view.isVisible
 import org.signal.core.ui.util.ViewUtil
 import org.thoughtcrime.securesms.R
 import kotlin.math.ceil
@@ -38,9 +38,9 @@ import kotlin.math.ceil
  * Fork only: the view version of [GlassBackdrop]. Holds the content that scrolls behind the frosted pieces of a screen
  * made of views, and lets those pieces, set up with [frost], show it blurred.
  *
- * A piece erases the sharp content under it before drawing the blurred copy, down to the chat's background or wallpaper.
- * The parent therefore has to draw into a layer of its own, with this as its first child, which [onAttachedToWindow]
- * sets up.
+ * A single [FrostedGlass.BLUR_SCALE]-downscaled blurred copy of the content is shared by every pane on screen, so each
+ * pane only applies the lightweight AGSL contour-glow finish over its exact bounds (and skips re-recording entirely when
+ * the backdrop has not changed, e.g. while typing or recording).
  */
 class GlassBackdropLayout @JvmOverloads constructor(
   context: Context,
@@ -51,10 +51,16 @@ class GlassBackdropLayout @JvmOverloads constructor(
   var spaceBelow: Int = 0
     private set
 
-  private val backdrop: Backdrop? = if (Build.VERSION.SDK_INT >= 31) Backdrop() else null
-  private val panes = mutableListOf<View>()
   private var glass = FrostedGlass(context)
+  private val backdrop: Backdrop? = if (Build.VERSION.SDK_INT >= 31) Backdrop(glass) else null
+  private val panes = mutableListOf<View>()
   private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+
+  private val topFadePx = ViewUtil.dpToPx(context, TOP_FADE_DP).toFloat()
+  private var topFadeShader: LinearGradient? = null
+  private var bottomFadeShader: LinearGradient? = null
+  private var cachedFadeHeight = -1
+  private var cachedFadeSpaceBelow = -1
 
   init {
     clipChildren = false
@@ -81,7 +87,9 @@ class GlassBackdropLayout @JvmOverloads constructor(
 
     toolbar.setOnHierarchyChangeListener(object : OnHierarchyChangeListener {
       override fun onChildViewAdded(parent: View, child: View) = frostToolbarChild(child)
-      override fun onChildViewRemoved(parent: View, child: View) = Unit
+      override fun onChildViewRemoved(parent: View, child: View) {
+        panes.remove(child)
+      }
     })
   }
 
@@ -134,41 +142,69 @@ class GlassBackdropLayout @JvmOverloads constructor(
 
   private fun refreshPanes() {
     for (i in panes.indices) {
-      panes[i].invalidate()
+      val pane = panes[i]
+      if (pane.isVisible && pane.isAttachedToWindow) {
+        pane.invalidate()
+      }
     }
   }
 
   override fun dispatchDraw(canvas: Canvas) {
-    val height = height + spaceBelow
+    val totalHeight = height + spaceBelow
 
     if (glass.style != GlassOptionsStore.get(context)) {
       glass = FrostedGlass(context)
+      if (Build.VERSION.SDK_INT >= 31) {
+        backdrop?.updateBlurEffect(glass)
+      }
+      refreshPanes()
     }
 
-    if (Build.VERSION.SDK_INT >= 31 && backdrop != null && glass.canBlur && canvas.isHardwareAccelerated) {
-      backdrop.record(width, height) { super.dispatchDraw(it) }
+    if (Build.VERSION.SDK_INT >= 31 && backdrop != null && glass.canBlur && canvas.isHardwareAccelerated && width > 0 && totalHeight > 0) {
+      backdrop.record(width, totalHeight) { super.dispatchDraw(it) }
       canvas.drawRenderNode(backdrop.content)
     } else {
       super.dispatchDraw(canvas)
     }
 
-    if (canvas.isHardwareAccelerated) {
-      fade(canvas, gone = 0f, solid = ViewUtil.dpToPx(context, TOP_FADE_DP).toFloat())
+    if (canvas.isHardwareAccelerated && width > 0 && totalHeight > 0) {
+      ensureFadeShaders(totalHeight)
+      fadePaint.shader = topFadeShader
+      canvas.drawRect(0f, 0f, width.toFloat(), topFadePx, fadePaint)
       if (spaceBelow > 0) {
-        fade(canvas, gone = height.toFloat(), solid = height - spaceBelow * BOTTOM_FADE)
+        fadePaint.shader = bottomFadeShader
+        val solidY = totalHeight - spaceBelow * BOTTOM_FADE
+        canvas.drawRect(0f, solidY, width.toFloat(), totalHeight.toFloat(), fadePaint)
       }
     }
   }
 
-  /** Fades the content between the height where it is [gone] and the one where it is [solid]. */
-  private fun fade(canvas: Canvas, gone: Float, solid: Float) {
-    fadePaint.shader = LinearGradient(0f, gone, 0f, solid, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
-    canvas.drawRect(0f, minOf(gone, solid), width.toFloat(), maxOf(gone, solid), fadePaint)
+  private fun ensureFadeShaders(totalHeight: Int) {
+    if (topFadeShader == null) {
+      topFadeShader = LinearGradient(0f, 0f, 0f, topFadePx, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
+    }
+    if (spaceBelow > 0 && (bottomFadeShader == null || cachedFadeHeight != totalHeight || cachedFadeSpaceBelow != spaceBelow)) {
+      cachedFadeHeight = totalHeight
+      cachedFadeSpaceBelow = spaceBelow
+      val gone = totalHeight.toFloat()
+      val solid = totalHeight - spaceBelow * BOTTOM_FADE
+      bottomFadeShader = LinearGradient(0f, gone, 0f, solid, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
+    }
   }
 
   @RequiresApi(31)
-  private class Backdrop {
+  private class Backdrop(glass: FrostedGlass) {
     val content = RenderNode("glass content")
+    val blurred = RenderNode("glass blurred").apply {
+      setRenderEffect(glass.backdropBlurEffect())
+    }
+    var version: Long = 0L
+      private set
+
+    fun updateBlurEffect(glass: FrostedGlass) {
+      blurred.setRenderEffect(glass.backdropBlurEffect())
+      version++
+    }
 
     inline fun record(width: Int, height: Int, draw: (Canvas) -> Unit) {
       content.setPosition(0, 0, width, height)
@@ -178,15 +214,32 @@ class GlassBackdropLayout @JvmOverloads constructor(
       } finally {
         content.endRecording()
       }
+
+      // Downscale once and run a single GPU blur shared by every frosted pane on screen.
+      val scaledW = ceil(width * FrostedGlass.BLUR_SCALE).toInt().coerceAtLeast(1)
+      val scaledH = ceil(height * FrostedGlass.BLUR_SCALE).toInt().coerceAtLeast(1)
+      blurred.setPosition(0, 0, scaledW, scaledH)
+      val blurCanvas = blurred.beginRecording(scaledW, scaledH)
+      try {
+        blurCanvas.scale(FrostedGlass.BLUR_SCALE, FrostedGlass.BLUR_SCALE)
+        blurCanvas.drawRenderNode(content)
+      } finally {
+        blurred.endRecording()
+      }
+      version++
     }
   }
 
   private inner class GlassPaneDrawable(private val pane: View, private val radius: Float) : Drawable() {
-    private val blur: RenderNode? = if (Build.VERSION.SDK_INT >= 31) blurNode() else null
+    private val finishNode: RenderNode? = if (Build.VERSION.SDK_INT >= 33) finishNode() else null
 
-    /** The size and the glass that [blur] has its effect for. */
+    /** Cached effect & recording inputs so static-backdrop redraws (typing, cursor, recording wave) skip re-recording. */
     private val effectRect = RectF()
     private var effectGlass: FrostedGlass? = null
+    private var drawnVersion: Long = -1L
+    private var drawnOffsetX: Int = Int.MIN_VALUE
+    private var drawnOffsetY: Int = Int.MIN_VALUE
+    private var drawnAbove: Int = -1
 
     /** How far the pane reaches above its view, while it shrinks to it. */
     var extraTop = 0f
@@ -198,8 +251,8 @@ class GlassBackdropLayout @JvmOverloads constructor(
 
     private val erasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
 
-    @RequiresApi(31)
-    private fun blurNode() = RenderNode("glass pane")
+    @RequiresApi(33)
+    private fun finishNode() = RenderNode("glass pane")
 
     override fun draw(canvas: Canvas) {
       if (bounds.isEmpty) return
@@ -221,47 +274,63 @@ class GlassBackdropLayout @JvmOverloads constructor(
 
     @RequiresApi(31)
     private fun drawBlur(canvas: Canvas): Boolean {
-      val content = backdrop?.content ?: return false
-      if (blur == null || !glass.canBlur || !canvas.isHardwareAccelerated || !content.hasDisplayList()) return false
+      val bd = backdrop ?: return false
+      val blurredNode = bd.blurred
+      if (!glass.canBlur || !canvas.isHardwareAccelerated || !blurredNode.hasDisplayList()) return false
 
       pane.getLocationInWindow(paneLocation)
       this@GlassBackdropLayout.getLocationInWindow(contentLocation)
 
-      val margin = glass.margin
-      val width = bounds.width() + margin * 2
-      val above = margin + ceil(extraTop).toInt()
-      val height = bounds.height() + above + margin
-      blur.setPosition(-margin, -above, width - margin, height - above)
-
-      if (effectRect != rect || effectGlass != glass) {
-        effectRect.set(rect)
-        effectGlass = glass
-        blur.setRenderEffect(glass.effect(margin + rect.left, above + rect.top, rect.width(), rect.height(), paneRadius))
-      }
-
-      val recording = blur.beginRecording(width, height)
-      try {
-        recording.translate(
-          (margin + contentLocation[0] - paneLocation[0]).toFloat(),
-          (above + contentLocation[1] - paneLocation[1]).toFloat()
-        )
-        recording.drawRenderNode(content)
-      } finally {
-        blur.endRecording()
-      }
+      val offsetX = contentLocation[0] - paneLocation[0]
+      val offsetY = contentLocation[1] - paneLocation[1]
 
       canvas.drawRoundRect(rect, paneRadius, paneRadius, erasePaint)
-      if (glass.isEffectComplete) {
-        canvas.drawRenderNode(blur)
+
+      if (Build.VERSION.SDK_INT >= 33 && finishNode != null && glass.isEffectComplete) {
+        val above = ceil(extraTop).toInt()
+        val below = glass.lightBelowPx
+        val nodeWidth = bounds.width()
+        val nodeHeight = bounds.height() + above + below
+
+        val shapeChanged = effectRect != rect || effectGlass != glass
+        if (shapeChanged) {
+          effectRect.set(rect)
+          effectGlass = glass
+          finishNode.setPosition(0, -above, nodeWidth, bounds.height() + below)
+          finishNode.setRenderEffect(glass.finishEffect(rect.left, above + rect.top, rect.width(), rect.height(), paneRadius))
+        }
+
+        if (shapeChanged || drawnVersion != bd.version || drawnOffsetX != offsetX || drawnOffsetY != offsetY || drawnAbove != above || !finishNode.hasDisplayList()) {
+          drawnVersion = bd.version
+          drawnOffsetX = offsetX
+          drawnOffsetY = offsetY
+          drawnAbove = above
+
+          val recording = finishNode.beginRecording(nodeWidth, nodeHeight)
+          try {
+            recording.translate(offsetX.toFloat(), (above + offsetY).toFloat())
+            recording.scale(FrostedGlass.INV_BLUR_SCALE, FrostedGlass.INV_BLUR_SCALE)
+            recording.drawRenderNode(blurredNode)
+          } finally {
+            finishNode.endRecording()
+          }
+        }
+
+        canvas.drawRenderNode(finishNode)
       } else {
-        canvas.withClip(path) { drawRenderNode(blur) }
+        canvas.withSave {
+          clipPath(path)
+          translate(offsetX.toFloat(), offsetY.toFloat())
+          scale(FrostedGlass.INV_BLUR_SCALE, FrostedGlass.INV_BLUR_SCALE)
+          drawRenderNode(blurredNode)
+        }
         glass.drawOverBlur(canvas, rect, paneRadius)
       }
       return true
     }
 
     override fun getOutline(outline: Outline) {
-      outline.setRoundRect(Rect(bounds), radius)
+      outline.setRoundRect(bounds, radius)
       outline.alpha = 0f
     }
 

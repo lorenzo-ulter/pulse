@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -307,6 +308,7 @@ fun ChatReactionOverlay(
     // Fork: messages show through behind the status bar too, so the shade goes up all the way.
     val lightShade = colorResource(R.color.reactions_screen_light_shade_color)
     val darkShade = colorResource(R.color.reactions_screen_dark_shade_color)
+    val combinedShade = remember(lightShade, darkShade) { darkShade.compositeOver(lightShade) }
     Box(
       modifier = Modifier
         .fillMaxSize()
@@ -314,8 +316,7 @@ fun ChatReactionOverlay(
         .drawBehind {
           val top = overlayTop.floatValue
           val shadeSize = Size(size.width, size.height + top)
-          drawRect(lightShade, topLeft = Offset(0f, -top), size = shadeSize, alpha = shade.value)
-          drawRect(darkShade, topLeft = Offset(0f, -top), size = shadeSize, alpha = shade.value)
+          drawRect(combinedShade, topLeft = Offset(0f, -top), size = shadeSize, alpha = shade.value)
         }
     )
 
@@ -375,8 +376,8 @@ fun ChatReactionOverlay(
           index = index,
           emoji = selection.emoji.getOrNull(index),
           isApplied = index == selection.appliedEmojiIndex,
-          reveal = emojiReveal[index].value,
-          indicatorAlpha = indicatorReveal.value,
+          reveal = { emojiReveal[index].value },
+          indicatorAlpha = { indicatorReveal.value },
           selectedIndex = { controller.selectedIndex },
           onEdgeMeasured = { left, right ->
             // Layout direction order, so under RTL start is the greater edge.
@@ -443,17 +444,17 @@ private fun ReactionEmoji(
   index: Int,
   emoji: Drawable?,
   isApplied: Boolean,
-  reveal: Float,
-  indicatorAlpha: Float,
+  reveal: () -> Float,
+  indicatorAlpha: () -> Float,
   selectedIndex: () -> Int,
   onEdgeMeasured: (Float, Float) -> Unit
 ) {
   val density = LocalDensity.current
   val startTranslation = dimensionResource(R.dimen.reaction_scrubber_anim_start_translation_y)
   val growTranslation = dimensionResource(R.dimen.conversation_reaction_scrub_vertical_translation)
+  val startTranslationPx = with(density) { startTranslation.toPx() }
 
   val isUnderThumb = selectedIndex() == index
-  val revealLift = (1f - reveal) * with(density) { startTranslation.toPx() }
 
   val grow by animateFloatAsState(
     targetValue = if (isUnderThumb) GROW_SCALE else 1f,
@@ -483,7 +484,7 @@ private fun ReactionEmoji(
         modifier = Modifier
           // Required so the indicator keeps its full circle rather than being squeezed into the slot.
           .requiredSize(SELECTION_INDICATOR_SIZE)
-          .graphicsLayer { alpha = indicatorAlpha }
+          .graphicsLayer { alpha = indicatorAlpha() }
           .background(
             color = colorResource(CoreUiR.color.signal_colorSurfaceVariant_16_no_alpha),
             shape = CircleShape
@@ -497,8 +498,9 @@ private fun ReactionEmoji(
       modifier = Modifier
         .size(width = EMOJI_WIDTH, height = EMOJI_HEIGHT)
         .graphicsLayer {
-          alpha = reveal
-          translationY = revealLift + growLift
+          val r = reveal()
+          alpha = r
+          translationY = (1f - r) * startTranslationPx + growLift
           scaleX = grow
           scaleY = grow
         }

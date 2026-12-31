@@ -37,6 +37,7 @@ internal object ConversationOptionsMenu {
   ) : MenuProvider {
 
     private var createdPreRenderMenu = false
+    private val bubbleDisposable = io.reactivex.rxjava3.disposables.SerialDisposable().also { lifecycleDisposable += it }
 
     override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
       if (createdPreRenderMenu && !afterFirstRenderMode) {
@@ -192,12 +193,14 @@ internal object ConversationOptionsMenu {
       }
 
       hideMenuItem(menu, R.id.menu_create_bubble)
-      lifecycleDisposable += canShowAsBubble.subscribeBy(onNext = { yes: Boolean ->
-        val item = menu.findItem(R.id.menu_create_bubble)
-        if (item != null) {
-          item.isVisible = yes && !isInBubble
-        }
-      })
+      bubbleDisposable.set(
+        canShowAsBubble.subscribeBy(onNext = { yes: Boolean ->
+          val item = menu.findItem(R.id.menu_create_bubble)
+          if (item != null) {
+            item.isVisible = yes && !isInBubble
+          }
+        })
+      )
 
       menu.findItem(R.id.menu_format_text_submenu).subMenu?.clearHeader()
       menu.findItem(R.id.edittext_bold).applyTitleSpan(MessageStyler.boldStyle())

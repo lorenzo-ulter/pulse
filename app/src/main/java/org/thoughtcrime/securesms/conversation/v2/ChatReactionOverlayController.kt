@@ -269,15 +269,27 @@ class ChatReactionOverlayController(
     hide()
   }
 
+  private var cachedDefaultEmojiStrings: List<String>? = null
+  private var cachedDefaultDrawables: List<Drawable?> = emptyList()
+  private var cachedAnyEmojiDrawable: Drawable? = null
+
   /** A reaction not in the strip takes over the last slot in place of the picker. */
   private fun buildStrip(record: MessageRecord): Strip {
     val emojiStrings = SignalStore.emoji.reactions
     val applied = ReactionMenu.appliedEmoji(record)
     val customIndex = REACTION_EMOJI_COUNT - 1
 
+    if (cachedDefaultEmojiStrings != emojiStrings) {
+      cachedDefaultEmojiStrings = emojiStrings
+      cachedDefaultDrawables = List(customIndex) { idx ->
+        emojiStrings.getOrNull(idx)?.let { EmojiProvider.getEmojiDrawable(context, SignalStore.emoji.getPreferredVariation(it), true) }
+      }
+    }
+    val anyEmoji = cachedAnyEmojiDrawable ?: ContextCompat.getDrawable(context, R.drawable.ic_any_emoji_32).also { cachedAnyEmojiDrawable = it }
+
     var appliedIndex = ReactionScrubber.NO_SELECTION
     var customSlotHasEmoji = false
-    val drawables = mutableListOf<Drawable?>()
+    val drawables = ArrayList<Drawable?>(REACTION_EMOJI_COUNT)
 
     for (index in 0 until REACTION_EMOJI_COUNT) {
       val isCustomSlot = index == customIndex
@@ -297,12 +309,12 @@ class ChatReactionOverlayController(
           customSlotHasEmoji = true
           drawables += EmojiProvider.getEmojiDrawable(context, applied, true)
         } else {
-          drawables += EmojiProvider.getEmojiDrawable(context, SignalStore.emoji.getPreferredVariation(stripEmoji!!), true)
+          drawables += cachedDefaultDrawables.getOrNull(index)
         }
       } else if (isCustomSlot) {
-        drawables += ContextCompat.getDrawable(context, R.drawable.ic_any_emoji_32)
+        drawables += anyEmoji
       } else {
-        drawables += stripEmoji?.let { EmojiProvider.getEmojiDrawable(context, SignalStore.emoji.getPreferredVariation(it), true) }
+        drawables += cachedDefaultDrawables.getOrNull(index)
       }
     }
 

@@ -48,18 +48,30 @@ public class ConversationRepository {
 
   @WorkerThread
   public @NonNull ConversationData getConversationData(long threadId, @NonNull Recipient conversationRecipient, int jumpToPosition) {
-    ThreadTable.ConversationMetadata    metadata                       = SignalDatabase.threads().getConversationMetadata(threadId);
-    int                                 threadSize                     = SignalDatabase.messages().getMessageCountForThread(threadId);
-    MessageTable.OldestUnread           oldestUnread                   = metadata.getUnreadCount() > 0 ? SignalDatabase.messages().getOldestUnread(threadId) : null;
-    long                                firstUnreadId                  = oldestUnread != null ? oldestUnread.getId() : -1;
-    long                                firstUnreadDateReceived        = oldestUnread != null ? oldestUnread.getDateReceived() : 0;
-    int                                 firstUnreadPosition            = 0;
-    long                                lastScrolled                   = metadata.getLastScrolled();
-    int                                 lastScrolledPosition           = 0;
-    boolean                             isMessageRequestAccepted       = RecipientUtil.isMessageRequestAccepted(threadId);
-    boolean                             isConversationHidden           = RecipientUtil.isRecipientHidden(threadId);
-    ConversationData.MessageRequestData messageRequestData             = new ConversationData.MessageRequestData(isMessageRequestAccepted, isConversationHidden);
-    boolean                             showUniversalExpireTimerUpdate = false;
+    java.util.concurrent.Future<Integer> threadSizeFuture = SignalExecutors.BOUNDED_IO.submit(() -> SignalDatabase.messages().getMessageCountForThread(threadId));
+    java.util.concurrent.Future<Boolean> acceptedFuture   = SignalExecutors.BOUNDED_IO.submit(() -> RecipientUtil.isMessageRequestAccepted(threadId, conversationRecipient));
+
+    ThreadTable.ConversationMetadata metadata = SignalDatabase.threads().getConversationMetadata(threadId);
+    MessageTable.OldestUnread        oldestUnread            = metadata.getUnreadCount() > 0 ? SignalDatabase.messages().getOldestUnread(threadId) : null;
+    long                             firstUnreadId           = oldestUnread != null ? oldestUnread.getId() : -1;
+    long                             firstUnreadDateReceived = oldestUnread != null ? oldestUnread.getDateReceived() : 0;
+    int                              firstUnreadPosition     = 0;
+    long                             lastScrolled            = metadata.getLastScrolled();
+    int                              lastScrolledPosition    = 0;
+    boolean                          isConversationHidden    = conversationRecipient.isHidden();
+    boolean                          showUniversalExpireTimerUpdate = false;
+
+    int threadSize;
+    boolean isMessageRequestAccepted;
+    try {
+      threadSize               = threadSizeFuture.get();
+      isMessageRequestAccepted = acceptedFuture.get();
+    } catch (Exception e) {
+      threadSize               = SignalDatabase.messages().getMessageCountForThread(threadId);
+      isMessageRequestAccepted = RecipientUtil.isMessageRequestAccepted(threadId, conversationRecipient);
+    }
+
+    ConversationData.MessageRequestData messageRequestData = new ConversationData.MessageRequestData(isMessageRequestAccepted, isConversationHidden);
 
     if (firstUnreadDateReceived > 0) {
       firstUnreadPosition = SignalDatabase.messages().getMessagePositionByDateReceivedTimestamp(threadId, firstUnreadDateReceived, false);

@@ -8,7 +8,9 @@ import android.util.AttributeSet
 import android.view.View
 import androidx.core.content.ContextCompat
 import org.signal.core.ui.util.ViewUtil
+import org.signal.core.util.concurrent.SignalExecutors
 import org.thoughtcrime.securesms.R
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Fork only: the sound the microphone picks up while a voice note is being recorded. New bars come in at the end, next
@@ -32,25 +34,43 @@ class RecordingWaveView @JvmOverloads constructor(
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     strokeCap = Paint.Cap.ROUND
     strokeWidth = barWidth
+    color = inkColor
   }
 
   /** Newest first. */
   private val levels = ArrayDeque<Float>()
   private var soundLevels = SoundLevels()
-  private var source: Source? = null
+  @Volatile private var source: Source? = null
+  private val pendingAmplitude = AtomicInteger(0)
+  @Volatile private var samplingInFlight = false
   private var lastSampleAt = 0L
+
+  private val sampleTask = Runnable {
+    val activeSource = source
+    if (activeSource != null) {
+      val amp = activeSource.getMaxAmplitude()
+      pendingAmplitude.accumulateAndGet(amp, ::maxOf)
+    }
+    samplingInFlight = false
+  }
 
   private val tick = object : Runnable {
     override fun run() {
-      val source = source ?: return
+      val activeSource = source ?: return
       val now = SystemClock.uptimeMillis()
 
       if (now - lastSampleAt >= SAMPLE_INTERVAL_MS) {
-        levels.addFirst(soundLevels.next(source.getMaxAmplitude()))
+        val amplitude = pendingAmplitude.getAndSet(0)
+        levels.addFirst(soundLevels.next(amplitude))
         while (levels.size > maxBars()) {
           levels.removeLast()
         }
         lastSampleAt = if (now - lastSampleAt < 2 * SAMPLE_INTERVAL_MS) lastSampleAt + SAMPLE_INTERVAL_MS else now
+
+        if (!samplingInFlight) {
+          samplingInFlight = true
+          SignalExecutors.BOUNDED.execute(sampleTask)
+        }
       }
 
       invalidate()
@@ -62,8 +82,13 @@ class RecordingWaveView @JvmOverloads constructor(
     stop()
     levels.clear()
     soundLevels = SoundLevels()
+    pendingAmplitude.set(0)
     lastSampleAt = SystemClock.uptimeMillis()
     this.source = source
+    if (!samplingInFlight) {
+      samplingInFlight = true
+      SignalExecutors.BOUNDED.execute(sampleTask)
+    }
     postOnAnimation(tick)
   }
 
@@ -85,6 +110,7 @@ class RecordingWaveView @JvmOverloads constructor(
     val moved = ((SystemClock.uptimeMillis() - lastSampleAt) / SAMPLE_INTERVAL_MS.toFloat()).coerceIn(0f, 1f)
     val middle = height / 2f
     val tallest = height - barWidth
+    paint.color = inkColor
 
     for (bar in 0 until maxBars()) {
       val x = width - barWidth / 2 - (bar + moved) * barStep
@@ -98,7 +124,6 @@ class RecordingWaveView @JvmOverloads constructor(
       val half = level * grown * tallest / 2
 
       val alpha = (x / fadeWidth).coerceAtMost(1f) * (if (recorded) 1f else UNRECORDED_ALPHA) * grown
-      paint.color = inkColor
       paint.alpha = (alpha * 255).toInt()
 
       // A line without a length is not drawn on every device

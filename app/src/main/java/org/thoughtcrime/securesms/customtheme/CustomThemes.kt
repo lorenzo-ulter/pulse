@@ -57,21 +57,36 @@ object CustomThemes {
   @Volatile
   private var chosen = ThemeSettings()
 
-  /** The system's colors, null where Android has none. */
+  /** The system's colors, null where Android has none or not loaded yet. */
   @Volatile
   private var material: ThemePreset? = null
 
+  @Volatile
+  private var materialLoaded = false
+
+  @Volatile
+  private var cachedLight: CustomTheme = ThemePreset.PULSE.colors(dark = false)
+
+  @Volatile
+  private var cachedDark: CustomTheme = ThemePreset.PULSE.colors(dark = true)
+
   /** The colors that are on now, for light or dark, whichever the app is in. */
   val current: CustomTheme
-    get() = if (chosen.id == ThemePreset.PULSE.id) ThemePreset.PULSE.colors(dark = true) else colors(chosen, isDark(SignalStore.settings.theme))
+    get() = if (chosen.id == ThemePreset.PULSE.id) {
+      ThemePreset.PULSE.colors(dark = true)
+    } else if (isDark(SignalStore.settings.theme)) {
+      cachedDark
+    } else {
+      cachedLight
+    }
 
   val settings: ThemeSettings
     get() = chosen.copy(mode = ownMode())
 
   private lateinit var application: Application
   private lateinit var preferences: SharedPreferences
-  private lateinit var lightDefaults: Resources
-  private lateinit var darkDefaults: Resources
+  private val lightDefaults: Resources by lazy { application.resourcesFor(Configuration.UI_MODE_NIGHT_NO) }
+  private val darkDefaults: Resources by lazy { application.resourcesFor(Configuration.UI_MODE_NIGHT_YES) }
 
   private var loader: ResourcesLoader? = null
   private val activities = mutableListOf<WeakReference<Activity>>()
@@ -82,14 +97,15 @@ object CustomThemes {
 
     this.application = application
     preferences = application.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-    lightDefaults = application.resourcesFor(Configuration.UI_MODE_NIGHT_NO)
-    darkDefaults = application.resourcesFor(Configuration.UI_MODE_NIGHT_YES)
     chosen = ThemeSettings(
       id = preferences.getString(THEME, null) ?: ThemePreset.PULSE.id,
       own = preferences.getString(OWN_THEMES, null).orEmpty().split(';').mapNotNull { OwnTheme.parse(it) },
       isSentBubbleFromSignal = preferences.getBoolean(SENT_BUBBLE_FROM_SIGNAL, false)
     )
-    material = readMaterial()
+    if (chosen.id == ThemePreset.MATERIAL_ID) {
+      material = readMaterial()
+      materialLoaded = true
+    }
 
     apply()
     application.registerActivityLifecycleCallbacks(ActivityObserver)
@@ -101,6 +117,10 @@ object CustomThemes {
 
   /** All themes to choose from, the user's own first. */
   fun presets(settings: ThemeSettings): List<ThemePreset> {
+    if (!materialLoaded && this::application.isInitialized) {
+      material = readMaterial()
+      materialLoaded = true
+    }
     return settings.own.map { it.toPreset() } + listOfNotNull(ThemePreset.PULSE, material) + ThemePreset.BUILT_IN
   }
 
@@ -155,7 +175,9 @@ object CustomThemes {
   @MainThread
   @RequiresApi(30)
   private fun refreshMaterial() {
+    if (chosen.id != ThemePreset.MATERIAL_ID && !materialLoaded) return
     val new = readMaterial()
+    materialLoaded = true
     if (new == material) return
 
     material = new
@@ -168,8 +190,13 @@ object CustomThemes {
   @MainThread
   @RequiresApi(30)
   private fun apply() {
-    val light = colors(chosen, dark = false).colorOverrides(dark = false)
-    val dark = colors(chosen, dark = true).colorOverrides(dark = true)
+    val lightTheme = colors(chosen, dark = false)
+    val darkTheme = colors(chosen, dark = true)
+    cachedLight = lightTheme
+    cachedDark = darkTheme
+
+    val light = lightTheme.colorOverrides(dark = false)
+    val dark = darkTheme.colorOverrides(dark = true)
 
     // Without a theme nothing is laid over the app at all.
     if (loader != null || light.isNotEmpty() || dark.isNotEmpty()) {
@@ -265,7 +292,9 @@ object CustomThemes {
     /** Before the activity reads its theme, and so its first color. */
     @RequiresApi(30)
     override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
-      refreshMaterial()
+      if (chosen.id == ThemePreset.MATERIAL_ID) {
+        refreshMaterial()
+      }
       loader?.let { activity.resources.addLoaders(it) }
       activities.removeAll { it.get() == null }
       activities += WeakReference(activity)

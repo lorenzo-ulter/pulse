@@ -67,6 +67,21 @@ class OpenableGiftItemDecoration(context: Context) : RecyclerView.ItemDecoration
   }
 
   override fun onDrawOver(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+    // Fast path: most chats have no gift items on screen and no active gift animations.
+    var hasOpenableGift = false
+    for (i in 0 until parent.childCount) {
+      if (parent.getChildAt(i) is OpenableGift) {
+        hasOpenableGift = true
+        break
+      }
+    }
+    if (!hasOpenableGift) {
+      if (animationState.isNotEmpty()) {
+        animationState.clear()
+      }
+      return
+    }
+
     var needsInvalidation = false
     val openableChildren = parent.children.filterIsInstance(OpenableGift::class.java)
 

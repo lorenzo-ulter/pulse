@@ -38,6 +38,7 @@ private typealias ConversationElement = MappingModel<*>
 class ConversationItemDecorations(hasWallpaper: Boolean = false, private val scheduleMessageMode: Boolean = false) : RecyclerView.ItemDecoration() {
   private val hasHeaderByPosition: MutableMap<Int, Boolean> = mutableMapOf()
   private val headerCache: MutableMap<Long, DateHeaderViewHolder> = hashMapOf()
+  private val epochDayCache: android.util.LongSparseArray<Long> = android.util.LongSparseArray()
   private var unreadViewHolder: UnreadViewHolder? = null
 
   private var unreadState: UnreadState = UnreadState.None
@@ -56,6 +57,9 @@ class ConversationItemDecorations(hasWallpaper: Boolean = false, private val sch
       field = value
       updateUnreadState(value)
       hasHeaderByPosition.clear()
+      if (epochDayCache.size() > 512) {
+        epochDayCache.clear()
+      }
     }
 
   var hasWallpaper: Boolean = hasWallpaper
@@ -250,19 +254,21 @@ class ConversationItemDecorations(hasWallpaper: Boolean = false, private val sch
       holder
     }
 
-    headerHolder.itemView.layoutIn(parent)
+    headerHolder.ensureLaidOut(parent)
 
     return headerHolder
   }
 
   private fun getUnreadViewHolder(parent: RecyclerView): UnreadViewHolder {
-    if (unreadViewHolder != null) {
-      unreadViewHolder!!.itemView.layoutIn(parent)
-      return unreadViewHolder!!
+    val existing = unreadViewHolder
+    if (existing != null) {
+      existing.ensureLaidOut(parent)
+      return existing
     }
 
-    unreadViewHolder = UnreadViewHolder(parent)
-    return unreadViewHolder!!
+    val created = UnreadViewHolder(parent)
+    unreadViewHolder = created
+    return created
   }
 
   private fun ConversationMessageElement.timestamp(): Long {
@@ -274,19 +280,37 @@ class ConversationItemDecorations(hasWallpaper: Boolean = false, private val sch
   }
 
   private fun ConversationMessageElement.toEpochDay(): Long {
-    return timestamp().toLocalDate().toEpochDay()
+    val ts = timestamp()
+    val cached = epochDayCache.get(ts)
+    if (cached != null) {
+      return cached
+    }
+    val day = ts.toLocalDate().toEpochDay()
+    epochDayCache.put(ts, day)
+    return day
   }
 
   private inner class DateHeaderViewHolder(val itemView: View) {
     private val date = itemView.findViewById<TextView>(R.id.text)
+    private var lastMeasuredParentWidth = -1
+    private var needsLayout = true
 
     val height: Int
       get() = itemView.height
+
+    fun ensureLaidOut(parent: RecyclerView) {
+      if (needsLayout || lastMeasuredParentWidth != parent.width) {
+        itemView.layoutIn(parent)
+        lastMeasuredParentWidth = parent.width
+        needsLayout = false
+      }
+    }
 
     fun bind(model: ConversationMessageElement) {
       val dateText = DateUtils.getConversationDateHeaderString(itemView.context, Locale.getDefault(), model.timestamp())
       date.text = dateText
       updateForWallpaper()
+      needsLayout = true
     }
 
     fun updateForWallpaper() {
@@ -300,6 +324,7 @@ class ConversationItemDecorations(hasWallpaper: Boolean = false, private val sch
         date.setBackgroundResource(R.drawable.glass_day_pill)
         date.setTextColor(ContextCompat.getColor(itemView.context, R.color.glass_dim))
       }
+      needsLayout = true
     }
   }
 
@@ -308,6 +333,8 @@ class ConversationItemDecorations(hasWallpaper: Boolean = false, private val sch
 
     private val unreadText: TextView
     private val unreadDivider: View
+    private var lastMeasuredParentWidth = -1
+    private var needsLayout = true
 
     val height: Int
       get() = itemView.height
@@ -318,13 +345,22 @@ class ConversationItemDecorations(hasWallpaper: Boolean = false, private val sch
       unreadDivider = itemView.findViewById(R.id.last_seen_divider)
 
       bind()
-      itemView.layoutIn(parent)
+      ensureLaidOut(parent)
+    }
+
+    fun ensureLaidOut(parent: RecyclerView) {
+      if (needsLayout || lastMeasuredParentWidth != parent.width) {
+        itemView.layoutIn(parent)
+        lastMeasuredParentWidth = parent.width
+        needsLayout = false
+      }
     }
 
     fun bind() {
       val unreadCount = (unreadState as? UnreadState.CompleteUnreadState)?.unreadCount ?: 0
       unreadText.text = itemView.context.resources.getQuantityString(R.plurals.ConversationAdapter_n_unread_messages, unreadCount, unreadCount)
       updateForWallpaper()
+      needsLayout = true
     }
 
     fun updateForWallpaper() {
@@ -335,6 +371,7 @@ class ConversationItemDecorations(hasWallpaper: Boolean = false, private val sch
         unreadText.background = null
         unreadDivider.setBackgroundColor(ContextCompat.getColor(itemView.context, CoreUiR.color.core_grey_45))
       }
+      needsLayout = true
     }
   }
 

@@ -229,9 +229,10 @@ public class ApplicationContext extends Application implements AppForegroundObse
               })
               .addBlocking("blob-provider", this::initializeBlobProvider)
               .addBlocking("remote-config", RemoteConfig::init)
-              .addBlocking("ring-rtc", this::initializeRingRtc)
               .addBlocking("glide", () -> SignalGlideModule.setRegisterGlideComponents(new SignalGlideComponents()))
               .addBlocking("tracer", this::initializeTracer)
+              .addNonBlocking(() -> ensureRingRtcInitialized(this))
+              .addNonBlocking(() -> AppDependencies.getRecipientCache().warmUp())
               .addNonBlocking(() -> OkHttp.INSTANCE.initialize(this))
               .addNonBlocking(() -> RegistrationUtil.maybeMarkRegistrationComplete())
               .addNonBlocking(() -> Glide.get(this))
@@ -275,7 +276,6 @@ public class ApplicationContext extends Application implements AppForegroundObse
               .addPostRender(GroupV2UpdateSelfProfileKeyJob::enqueueForGroupsIfNecessary)
               .addPostRender(StoryOnboardingDownloadJob.Companion::enqueueIfNeeded)
               .addPostRender(() -> AppDependencies.getExoPlayerPool().getPoolStats().getMaxUnreserved())
-              .addPostRender(() -> AppDependencies.getRecipientCache().warmUp())
               .addPostRender(AccountConsistencyWorkerJob::enqueueIfNecessary)
               .addPostRender(GroupRingCleanupJob::enqueue)
               .addPostRender(LinkedDeviceInactiveCheckJob::enqueueIfNecessary)
@@ -299,9 +299,11 @@ public class ApplicationContext extends Application implements AppForegroundObse
 
     BatterySnapshotTracker.emit(this, "foreground");
 
-    AppDependencies.getFrameRateTracker().start();
+    if (BuildConfig.DEBUG || RemoteConfig.internalUser()) {
+      AppDependencies.getFrameRateTracker().start();
+      AppDependencies.getDeadlockDetector().start();
+    }
     AppDependencies.getMegaphoneRepository().onAppForegrounded();
-    AppDependencies.getDeadlockDetector().start();
     InAppPaymentKeepAliveJob.enqueueAndTrackTimeIfNecessary();
     FcmFetchManager.onForeground(this);
     startAnrDetector();
@@ -418,7 +420,9 @@ public class ApplicationContext extends Application implements AppForegroundObse
   }
 
   private void initializeRx() {
-    RxDogTag.install();
+    if (BuildConfig.DEBUG || RemoteConfig.internalUser()) {
+      RxDogTag.install();
+    }
     RxJavaPlugins.setInitIoSchedulerHandler(schedulerSupplier -> Schedulers.from(SignalExecutors.UNBOUNDED, true, false));
     RxJavaPlugins.setInitComputationSchedulerHandler(schedulerSupplier -> Schedulers.from(SignalExecutors.BOUNDED, true, false));
     RxJavaPlugins.setErrorHandler(e -> {
@@ -574,6 +578,8 @@ public class ApplicationContext extends Application implements AppForegroundObse
   }
 
   private void initializeTracer() {
+    boolean enableTracing = BuildConfig.DEBUG || RemoteConfig.internalUser();
+    Tracer.getInstance().setEnabled(enableTracing);
     if (RemoteConfig.internalUser()) {
       Tracer.getInstance().setMaxBufferSize(35_000);
     }
@@ -594,19 +600,30 @@ public class ApplicationContext extends Application implements AppForegroundObse
     }
   }
 
-  private void initializeRingRtc() {
-    try {
-      Map<String, String> fieldTrials = new HashMap<>();
-      if (RemoteConfig.callingFieldTrialAnyAddressPortsKillSwitch()) {
-        fieldTrials.put("RingRTC-AnyAddressPortsKillSwitch", "Enabled");
+  private static volatile boolean ringRtcInitialized = false;
+
+  public static void ensureRingRtcInitialized(@NonNull Context context) {
+    if (ringRtcInitialized) {
+      return;
+    }
+    synchronized (ApplicationContext.class) {
+      if (ringRtcInitialized) {
+        return;
       }
-      String smartFlushing = RemoteConfig.callingFieldTrialSmartFlushing();
-      if (!smartFlushing.isEmpty()) {
-        fieldTrials.put("WebRTC-Audio-NetEqSmartFlushing", smartFlushing);
+      try {
+        Map<String, String> fieldTrials = new HashMap<>();
+        if (RemoteConfig.callingFieldTrialAnyAddressPortsKillSwitch()) {
+          fieldTrials.put("RingRTC-AnyAddressPortsKillSwitch", "Enabled");
+        }
+        String smartFlushing = RemoteConfig.callingFieldTrialSmartFlushing();
+        if (!smartFlushing.isEmpty()) {
+          fieldTrials.put("WebRTC-Audio-NetEqSmartFlushing", smartFlushing);
+        }
+        CallManager.initialize(context.getApplicationContext(), new RingRtcLogger(), fieldTrials);
+        ringRtcInitialized = true;
+      } catch (UnsatisfiedLinkError e) {
+        throw new AssertionError("Unable to load ringrtc library", e);
       }
-      CallManager.initialize(this, new RingRtcLogger(), fieldTrials);
-    } catch (UnsatisfiedLinkError e) {
-      throw new AssertionError("Unable to load ringrtc library", e);
     }
   }
 

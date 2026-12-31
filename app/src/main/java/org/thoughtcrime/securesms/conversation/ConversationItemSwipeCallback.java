@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.os.Vibrator;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -28,6 +29,36 @@ public class ConversationItemSwipeCallback extends ItemTouchHelper.SimpleCallbac
   private boolean canTriggerSwipe;
   private float   latestDownX;
   private float   latestDownY;
+
+  private @Nullable RecyclerView            activeRecyclerView;
+  private @Nullable RecyclerView.ViewHolder activeViewHolder;
+  private           float                   activeDx;
+  private           boolean                 touchListenerAttached;
+
+  @SuppressLint("ClickableViewAccessibility")
+  private final View.OnTouchListener swipeTouchListener = (v, event) -> {
+    RecyclerView            rv = activeRecyclerView;
+    RecyclerView.ViewHolder vh = activeViewHolder;
+    if (rv == null || vh == null) {
+      return false;
+    }
+
+    switch (event.getAction()) {
+      case MotionEvent.ACTION_DOWN:
+        shouldTriggerSwipeFeedback = true;
+        break;
+      case MotionEvent.ACTION_UP:
+        handleTouchActionUp(rv, vh, activeDx);
+        // fall through
+      case MotionEvent.ACTION_CANCEL:
+        swipeBack = true;
+        shouldTriggerSwipeFeedback = false;
+        resetProgressIfAnimationsDisabled(rv, vh);
+        detachTouchListener(rv);
+        break;
+    }
+    return false;
+  };
 
   private final SwipeAvailabilityProvider     swipeAvailabilityProvider;
   private final ConversationItemTouchListener itemTouchListener;
@@ -91,15 +122,22 @@ public class ConversationItemSwipeCallback extends ItemTouchHelper.SimpleCallbac
     boolean isCorrectSwipeDir = sameSign(dx, sign);
 
     if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE && isCorrectSwipeDir) {
-      ConversationSwipeAnimationHelper.update(requireInteractiveConversationElement(viewHolder), Math.abs(dx), sign);
-      recyclerView.invalidate();
-      handleSwipeFeedback(recyclerView.getContext(), requireInteractiveConversationElement(viewHolder), Math.abs(dx));
+      float absDx = Math.abs(dx);
+      ConversationSwipeAnimationHelper.update(requireInteractiveConversationElement(viewHolder), absDx, sign);
+      viewHolder.itemView.invalidate();
+      handleSwipeFeedback(viewHolder.itemView, requireInteractiveConversationElement(viewHolder), absDx);
       if (canTriggerSwipe) {
-        setTouchListener(recyclerView, viewHolder, Math.abs(dx));
+        activeRecyclerView = recyclerView;
+        activeViewHolder   = viewHolder;
+        activeDx           = absDx;
+        if (!touchListenerAttached) {
+          touchListenerAttached = true;
+          recyclerView.setOnTouchListener(swipeTouchListener);
+        }
       }
     } else if (actionState == ItemTouchHelper.ACTION_STATE_IDLE || dx == 0) {
       ConversationSwipeAnimationHelper.update(requireInteractiveConversationElement(viewHolder), 0, 1);
-      recyclerView.invalidate();
+      viewHolder.itemView.invalidate();
     }
 
     if (dx == 0) {
@@ -108,9 +146,17 @@ public class ConversationItemSwipeCallback extends ItemTouchHelper.SimpleCallbac
     }
   }
 
-  private void handleSwipeFeedback(@NonNull Context context, @NonNull InteractiveConversationElement interactiveConversationElement, float dx) {
+  private void detachTouchListener(@NonNull RecyclerView recyclerView) {
+    if (touchListenerAttached) {
+      touchListenerAttached = false;
+      recyclerView.setOnTouchListener(null);
+    }
+    activeViewHolder = null;
+  }
+
+  private void handleSwipeFeedback(@NonNull View feedbackView, @NonNull InteractiveConversationElement interactiveConversationElement, float dx) {
     if (dx > SWIPE_SUCCESS_DX && shouldTriggerSwipeFeedback) {
-      vibrate(context);
+      vibrate(feedbackView);
       ConversationSwipeAnimationHelper.trigger(interactiveConversationElement);
       shouldTriggerSwipeFeedback = false;
     }
@@ -124,28 +170,6 @@ public class ConversationItemSwipeCallback extends ItemTouchHelper.SimpleCallbac
     onSwipeListener.onSwipe(element.getConversationMessage());
   }
 
-  @SuppressLint("ClickableViewAccessibility")
-  private void setTouchListener(@NonNull RecyclerView recyclerView,
-                                @NonNull RecyclerView.ViewHolder viewHolder,
-                                float dx)
-  {
-    recyclerView.setOnTouchListener((v, event) -> {
-      switch (event.getAction()) {
-        case MotionEvent.ACTION_DOWN:
-          shouldTriggerSwipeFeedback = true;
-          break;
-        case MotionEvent.ACTION_UP:
-          handleTouchActionUp(recyclerView, viewHolder, dx);
-        case MotionEvent.ACTION_CANCEL:
-          swipeBack = true;
-          shouldTriggerSwipeFeedback = false;
-          resetProgressIfAnimationsDisabled(recyclerView, viewHolder);
-          break;
-      }
-      return false;
-    });
-  }
-
   private void handleTouchActionUp(@NonNull RecyclerView recyclerView,
                                    @NonNull RecyclerView.ViewHolder viewHolder,
                                    float dx)
@@ -154,9 +178,8 @@ public class ConversationItemSwipeCallback extends ItemTouchHelper.SimpleCallbac
       canTriggerSwipe = false;
       onSwiped(viewHolder);
       if (shouldTriggerSwipeFeedback) {
-        vibrate(viewHolder.itemView.getContext());
+        vibrate(viewHolder.itemView);
       }
-      recyclerView.setOnTouchListener(null);
     }
     recyclerView.cancelPendingInputEvents();
   }
@@ -207,9 +230,11 @@ public class ConversationItemSwipeCallback extends ItemTouchHelper.SimpleCallbac
     return dX * sign > 0;
   }
 
-  private static void vibrate(@NonNull Context context) {
-    Vibrator vibrator = ServiceUtil.getVibrator(context);
-    if (vibrator != null) vibrator.vibrate(SWIPE_SUCCESS_VIBE_TIME_MS);
+  private static void vibrate(@NonNull View view) {
+    if (!view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)) {
+      Vibrator vibrator = ServiceUtil.getVibrator(view.getContext());
+      if (vibrator != null) vibrator.vibrate(SWIPE_SUCCESS_VIBE_TIME_MS);
+    }
   }
 
   public interface SwipeAvailabilityProvider {

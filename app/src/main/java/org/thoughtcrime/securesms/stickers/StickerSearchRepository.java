@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Set;
 
 import io.reactivex.rxjava3.core.Single;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 
 public final class StickerSearchRepository {
 
@@ -32,11 +33,12 @@ public final class StickerSearchRepository {
   }
 
   public @NonNull Single<List<StickerRecord>> searchByEmoji(@NonNull String emoji) {
-    if (emoji.isEmpty() || emoji.length() > EmojiSource.getLatest().getMaxEmojiLength()) {
+    if (emoji.isEmpty() || emoji.length() > EmojiSource.getLatest().getMaxEmojiLength() || !EmojiUtil.isEmoji(emoji)) {
       return Single.just(Collections.emptyList());
     }
 
-    return Single.fromCallable(() -> searchByEmojiSync(emoji));
+    return Single.fromCallable(() -> searchByEmojiSync(emoji))
+                 .subscribeOn(Schedulers.io());
   }
 
   public void searchByEmoji(@NonNull String emoji, @NonNull Callback<List<StickerRecord>> callback) {

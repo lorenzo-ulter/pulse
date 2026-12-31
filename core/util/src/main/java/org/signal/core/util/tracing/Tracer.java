@@ -68,6 +68,7 @@ public final class Tracer {
 
   private long lastSyncTime;
   private long maxBufferSize;
+  private volatile boolean enabled = false;
 
   private Tracer() {
     this.clock          = SystemClock::elapsedRealtimeNanos;
@@ -76,6 +77,14 @@ public final class Tracer {
     this.eventCount     = new AtomicInteger(0);
     this.eventListeners = new CopyOnWriteArrayList<>();
     this.maxBufferSize  = 3_500;
+  }
+
+  public void setEnabled(boolean enabled) {
+    this.enabled = enabled;
+  }
+
+  public boolean isEnabled() {
+    return enabled || !eventListeners.isEmpty();
   }
 
   public void addEventListener(@NonNull EventListener listener) {
@@ -107,14 +116,24 @@ public final class Tracer {
   }
 
   public void start(@NonNull String methodName, long trackId, @NonNull String key, @Nullable String value) {
+    if (!isEnabled()) {
+      return;
+    }
     start(methodName, trackId, Collections.singletonMap(key, value));
   }
 
   public void start(@NonNull String methodName, @Nullable Map<String, String> values) {
+    if (!isEnabled()) {
+      return;
+    }
     start(methodName, Thread.currentThread().getId(), values);
   }
 
   public void start(@NonNull String methodName, long trackId, @Nullable Map<String, String> values) {
+    if (!isEnabled()) {
+      return;
+    }
+
     long time = clock.getTimeNanos();
 
     if (time - lastSyncTime > SYNCHRONIZATION_INTERVAL) {
@@ -137,6 +156,9 @@ public final class Tracer {
   }
 
   public void end(@NonNull String methodName) {
+    if (!isEnabled()) {
+      return;
+    }
     long time     = clock.getTimeNanos();
     long threadId = Thread.currentThread().getId();
 
@@ -145,6 +167,9 @@ public final class Tracer {
   }
 
   public void end(@NonNull String methodName, long trackId) {
+    if (!isEnabled()) {
+      return;
+    }
     long time = clock.getTimeNanos();
     addPacket(forMethodEnd(methodName, time, trackId));
     notifyEnd(methodName, trackId, time);

@@ -128,6 +128,8 @@ public final class WaveFormSeekBarView extends AppCompatSeekBar {
       canvas.scale(-1, 1, usableWidth / 2f, usableHeight / 2f);
     }
 
+    long now = System.currentTimeMillis();
+
     for (int bar = 0; bar < data.length; bar++) {
       float x        = bar * (barWidth + barGap) + barWidth / 2f;
       float y        = data[bar] * maxHeight;
@@ -135,7 +137,7 @@ public final class WaveFormSeekBarView extends AppCompatSeekBar {
 
       paint.setColor(progress * getMax() < getProgress() ? playedBarColor : unplayedBarColor);
 
-      long  time             = System.currentTimeMillis() - bar * ANIM_BAR_OFF_SET_DURATION - dataSetTime;
+      long  time             = now - bar * ANIM_BAR_OFF_SET_DURATION - dataSetTime;
       float timeX            = Math.max(0, Math.min(1, time / (float) ANIM_DURATION));
       float interpolatedTime = overshoot.getInterpolation(timeX);
       float interpolatedY    = y * interpolatedTime;
@@ -150,7 +152,7 @@ public final class WaveFormSeekBarView extends AppCompatSeekBar {
     canvas.restore();
 
     if (hasMoreFrames) {
-      invalidate();
+      postInvalidateOnAnimation();
     }
   }
 

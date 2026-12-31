@@ -143,6 +143,10 @@ class LogDatabase private constructor(
 
   override fun onOpen(db: SQLiteDatabase) {
     db.setForeignKeyConstraintsEnabled(true)
+    db.rawExecSQL("PRAGMA synchronous = NORMAL")
+    db.rawExecSQL("PRAGMA temp_store = MEMORY")
+    db.rawExecSQL("PRAGMA cache_size = -2048")
+    db.rawExecSQL("PRAGMA busy_timeout = 5000")
   }
 
   override val sqlCipherDatabase: SQLiteDatabase

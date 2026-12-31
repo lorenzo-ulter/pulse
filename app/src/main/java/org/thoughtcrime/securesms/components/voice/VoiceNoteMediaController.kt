@@ -18,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.distinctUntilChanged
 import androidx.lifecycle.map
 import androidx.lifecycle.switchMap
 import androidx.media3.common.MediaItem
@@ -55,36 +56,49 @@ class VoiceNoteMediaController(val activity: FragmentActivity, private var postp
   init {
     activity.lifecycle.addObserver(this)
 
-    voiceNotePlayerViewState = voiceNotePlaybackState.switchMap { (uri, playheadPositionMillis, trackDuration, _, speed, isPlaying, clipType): VoiceNotePlaybackState ->
-      if (clipType is VoiceNotePlaybackState.ClipType.Message) {
-        val (messageId, senderId, threadRecipientId, messagePosition, threadId, timestamp) = clipType
-        val sender = Recipient.live(senderId)
-        val threadRecipient = Recipient.live(threadRecipientId)
-        val name = LiveDataUtil.combineLatest(
+    // Only re-subscribe to Recipient.live() when the playing message's sender/thread actually changes,
+    // not on every playhead progress tick.
+    val recipientPair: LiveData<Pair<RecipientId, RecipientId>?> = voiceNotePlaybackState
+      .map { state ->
+        (state.clipType as? VoiceNotePlaybackState.ClipType.Message)?.let { it.senderId to it.threadRecipientId }
+      }
+      .distinctUntilChanged()
+
+    val resolvedTitle: LiveData<Optional<String>> = recipientPair.switchMap { pair ->
+      if (pair != null) {
+        val sender = Recipient.live(pair.first)
+        val threadRecipient = Recipient.live(pair.second)
+        LiveDataUtil.combineLatest(
           sender.liveDataResolved,
           threadRecipient.liveDataResolved
-        ) { s: Recipient, t: Recipient -> VoiceNoteMediaItemFactory.getTitle(activity, s, t, null) }
-
-        return@switchMap name.map<String, Optional<VoiceNotePlayerView.State>> { displayName: String ->
-          Optional.of<VoiceNotePlayerView.State>(
-            VoiceNotePlayerView.State(
-              uri,
-              messageId,
-              threadId,
-              !isPlaying,
-              senderId,
-              threadRecipientId,
-              messagePosition,
-              timestamp,
-              displayName,
-              playheadPositionMillis,
-              trackDuration,
-              speed
-            )
-          )
-        }
+        ) { s: Recipient, t: Recipient -> Optional.of(VoiceNoteMediaItemFactory.getTitle(activity, s, t, null)) }
       } else {
-        return@switchMap DefaultValueLiveData<Optional<VoiceNotePlayerView.State>>(Optional.empty<VoiceNotePlayerView.State>())
+        DefaultValueLiveData<Optional<String>>(Optional.empty())
+      }
+    }
+
+    voiceNotePlayerViewState = LiveDataUtil.combineLatest(voiceNotePlaybackState, resolvedTitle) { state, displayNameOpt ->
+      val clipType = state.clipType
+      val displayName = displayNameOpt.orElse(null)
+      if (clipType is VoiceNotePlaybackState.ClipType.Message && displayName != null) {
+        Optional.of(
+          VoiceNotePlayerView.State(
+            state.uri,
+            clipType.messageId,
+            clipType.threadId,
+            !state.isPlaying,
+            clipType.senderId,
+            clipType.threadRecipientId,
+            clipType.messagePosition,
+            clipType.timestamp,
+            displayName,
+            state.playheadPositionMillis,
+            state.trackDuration,
+            state.speed
+          )
+        )
+      } else {
+        Optional.empty()
       }
     }
   }
@@ -314,7 +328,10 @@ class VoiceNoteMediaController(val activity: FragmentActivity, private var postp
   inner class PlaybackStateListener : Player.Listener {
     override fun onEvents(player: Player, events: Player.Events) {
       super.onEvents(player, events)
-      if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) || events.contains(Player.EVENT_IS_PLAYING_CHANGED)) {
+      if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) ||
+        events.contains(Player.EVENT_IS_PLAYING_CHANGED) ||
+        events.contains(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)
+      ) {
         if (!isActivityResumed()) {
           return
         }
@@ -324,7 +341,11 @@ class VoiceNoteMediaController(val activity: FragmentActivity, private var postp
         } else {
           clearProgressEventHandler()
           if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
-            voiceNotePlaybackState.postValue(VoiceNotePlaybackState.NONE)
+            voiceNotePlaybackState.value = VoiceNotePlaybackState.NONE
+          } else if (events.contains(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)) {
+            mediaControllerProperty?.let { mc ->
+              voiceNotePlaybackState.value = constructPlaybackState(mc, voiceNotePlaybackState.value)
+            }
           }
         }
       }
@@ -337,10 +358,10 @@ class VoiceNoteMediaController(val activity: FragmentActivity, private var postp
   ) : Handler(Looper.getMainLooper()) {
     override fun handleMessage(msg: Message) {
       val newPlaybackState = constructPlaybackState(mediaController, voiceNotePlaybackState.value)
-      voiceNotePlaybackState.postValue(newPlaybackState)
+      voiceNotePlaybackState.value = newPlaybackState
       val playerActive = mediaController.isPlaying
       if (playerActive) {
-        sendEmptyMessageDelayed(0, 50)
+        sendEmptyMessageDelayed(0, 33)
       }
     }
   }

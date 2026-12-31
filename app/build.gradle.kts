@@ -463,6 +463,7 @@ android {
     create("pulse") {
       initWith(getByName("release"))
       isDefault = false
+      isShrinkResources = true
       matchingFallbacks += "release"
       applicationIdSuffix = ".pulse"
       signingConfig = signingConfigs.findByName("pulse")
@@ -651,6 +652,11 @@ androidComponents {
       variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }
 
+    // Fork: leave DEX uncompressed in Pulse builds so ART can mmap directly from the APK on cold start.
+    if (variant.buildType == "pulse") {
+      variant.packaging.dex.useLegacyPackaging.set(false)
+    }
+
     // Version overrides
     if (variant.buildType == "pulse") {
       check(pulseRevision in 1 until maxHotfixVersions) { "The Pulse revision does not fit in the version code!" }
@@ -773,7 +779,7 @@ baselineProfile {
     from(project(":baseline-profile"))
   }
 
-  dexLayoutOptimization = false
+  dexLayoutOptimization = true
 }
 
 kotlin {

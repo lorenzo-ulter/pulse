@@ -36,8 +36,8 @@ import androidx.navigation3.ui.NavDisplay
  */
 object TransitionSpecs {
 
-  private const val PANE_SHIFT_DURATION = 200
-  private val PANE_SHIFT_EASING = CubicBezierEasing(0.4f, 0.0f, 0.2f, 1f)
+  private const val PANE_SHIFT_DURATION = 160
+  private val PANE_SHIFT_EASING = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
 
   /**
    * The distance content travels during a [paneShift].

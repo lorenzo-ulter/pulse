@@ -44,6 +44,14 @@ import kotlin.time.DurationUnit
  */
 object MessageDataFetcher {
 
+  private val executor: ExecutorService = SignalExecutors.newCachedBoundedExecutor(
+    "signal-msg-fetch",
+    org.signal.core.util.ThreadUtil.PRIORITY_UI_BLOCKING_THREAD,
+    2,
+    4,
+    30
+  )
+
   /**
    * Singular version of [fetch].
    */
@@ -64,10 +72,13 @@ object MessageDataFetcher {
     val context = AppDependencies.application
 
     val messageIds: List<Long> = messageRecords.map { it.id }
-    val executor = SignalExecutors.BOUNDED
 
-    val mentionsFuture = executor.submitTimed {
-      SignalDatabase.mentions.getMentionsForMessages(messageIds)
+    val mentionsFuture = if (threadRecipient == null || threadRecipient.isGroup) {
+      executor.submitTimed {
+        SignalDatabase.mentions.getMentionsForMessages(messageIds)
+      }
+    } else {
+      null
     }
 
     val hasBeenQuotedFuture = executor.submitTimed {
@@ -82,30 +93,48 @@ object MessageDataFetcher {
       SignalDatabase.attachments.getAttachmentsForMessages(messageIds)
     }
 
-    val paymentsFuture = executor.submitTimed {
-      val paymentUuidToMessageId: Map<UUID, Long> = messageRecords
-        .filter { it.isMms && it.isPaymentNotification }
-        .map { UuidUtil.parseOrNull(it.body) to it.id }
-        .filter { it.first != null }
-        .associate { it.first!! to it.second }
+    val paymentUuidToMessageId: Map<UUID, Long> = messageRecords
+      .asSequence()
+      .filter { it.isMms && it.isPaymentNotification }
+      .mapNotNull { record -> UuidUtil.parseOrNull(record.body)?.let { it to record.id } }
+      .toMap()
 
-      SignalDatabase
-        .payments
-        .getPayments(paymentUuidToMessageId.keys)
-        .associateBy { paymentUuidToMessageId[it.uuid]!! }
+    val paymentsFuture = if (paymentUuidToMessageId.isNotEmpty()) {
+      executor.submitTimed {
+        SignalDatabase
+          .payments
+          .getPayments(paymentUuidToMessageId.keys)
+          .associateBy { paymentUuidToMessageId[it.uuid]!! }
+      }
+    } else {
+      null
     }
 
-    val callsFuture = executor.submitTimed {
-      SignalDatabase.calls.getCallsForCache(messageIds)
+    val hasCalls = messageRecords.any { it.isCallLog || it.isGroupCall }
+    val callsFuture = if (hasCalls) {
+      executor.submitTimed {
+        SignalDatabase.calls.getCallsForCache(messageIds)
+      }
+    } else {
+      null
     }
 
-    val recipientsFuture = executor.submitTimed {
-      messageRecords.forEach { record ->
-        record.getUpdateDisplayBody(context, null)?.let { description ->
-          val ids = description.mentioned.map { RecipientIds.from(it) }
-          Recipient.resolvedList(ids)
+    val hasUpdates = messageRecords.any { it.isUpdate }
+    val recipientsFuture = if (hasUpdates) {
+      executor.submitTimed {
+        messageRecords.forEach { record ->
+          if (record.isUpdate) {
+            record.getUpdateDisplayBody(context, null)?.let { description ->
+              val ids = description.mentioned.map { RecipientIds.from(it) }
+              if (ids.isNotEmpty()) {
+                Recipient.resolvedList(ids)
+              }
+            }
+          }
         }
       }
+    } else {
+      null
     }
 
     val pollsFuture = executor.submitTimed {
@@ -131,47 +160,60 @@ object MessageDataFetcher {
       null
     }
 
-    val sharedContactsFuture = executor.submitTimed {
-      val contacts = messageRecords
-        .filterIsInstance<MmsMessageRecord>()
-        .mapNotNull { record -> record.sharedContacts.firstOrNull()?.let { record.id to it } }
+    val sharedContactEntries = messageRecords
+      .asSequence()
+      .filterIsInstance<MmsMessageRecord>()
+      .mapNotNull { record -> record.sharedContacts.firstOrNull()?.let { record.id to it } }
+      .toList()
 
-      val groupRecord = if (contacts.isNotEmpty() && threadRecipient != null && threadRecipient.isPushV2Group && RecipientUtil.isMessageRequestAccepted(Recipient.resolved(threadRecipient.id))) {
-        SignalDatabase.groups.getGroup(threadRecipient.requireGroupId()).getOrNull()
-      } else {
-        null
+    val sharedContactsFuture = if (sharedContactEntries.isNotEmpty()) {
+      executor.submitTimed {
+        val groupRecord = if (threadRecipient != null && threadRecipient.isPushV2Group && RecipientUtil.isMessageRequestAccepted(Recipient.resolved(threadRecipient.id))) {
+          SignalDatabase.groups.getGroup(threadRecipient.requireGroupId()).getOrNull()
+        } else {
+          null
+        }
+
+        sharedContactEntries.associate { (id, contact) -> id to SharedContactPresentation.resolve(contact, groupRecord) }
       }
-
-      contacts.associate { (id, contact) -> id to SharedContactPresentation.resolve(contact, groupRecord) }
+    } else {
+      null
     }
 
-    val mentionsResult = mentionsFuture.get()
+    val mentionsResult = mentionsFuture?.get()
     val hasBeenQuotedResult = hasBeenQuotedFuture.get()
     val reactionsResult = reactionsFuture.get()
     val attachmentsResult = attachmentsFuture.get()
-    val paymentsResult = paymentsFuture.get()
-    val callsResult = callsFuture.get()
-    val recipientsResult = recipientsFuture.get()
+    val paymentsResult = paymentsFuture?.get()
+    val callsResult = callsFuture?.get()
+    val recipientsResult = recipientsFuture?.get()
     val pollsResult = pollsFuture.get()
     val memberLabelsResult = memberLabelsFuture?.get()
-    val sharedContactsResult = sharedContactsFuture.get()
+    val sharedContactsResult = sharedContactsFuture?.get()
 
     val wallTimeMs = (System.nanoTime() - startTimeNanos).nanoseconds.toDouble(DurationUnit.MILLISECONDS)
 
-    val cpuTimeNanos = arrayOf(mentionsResult, hasBeenQuotedResult, reactionsResult, attachmentsResult, paymentsResult, callsResult, recipientsResult).sumOf { it.durationNanos } + (memberLabelsResult?.durationNanos ?: 0)
+    val cpuTimeNanos = (mentionsResult?.durationNanos ?: 0L) +
+      hasBeenQuotedResult.durationNanos +
+      reactionsResult.durationNanos +
+      attachmentsResult.durationNanos +
+      (paymentsResult?.durationNanos ?: 0L) +
+      (callsResult?.durationNanos ?: 0L) +
+      (recipientsResult?.durationNanos ?: 0L) +
+      (memberLabelsResult?.durationNanos ?: 0L)
     val cpuTimeMs = cpuTimeNanos.nanoseconds.toDouble(DurationUnit.MILLISECONDS)
 
     return ExtraMessageData(
-      mentionsById = mentionsResult.result,
+      mentionsById = mentionsResult?.result ?: emptyMap(),
       hasBeenQuoted = hasBeenQuotedResult.result,
       reactions = reactionsResult.result,
       attachments = attachmentsResult.result,
-      payments = paymentsResult.result,
-      calls = callsResult.result,
+      payments = paymentsResult?.result ?: emptyMap(),
+      calls = callsResult?.result ?: emptyMap(),
       polls = pollsResult.result,
-      sharedContacts = sharedContactsResult.result,
+      sharedContacts = sharedContactsResult?.result ?: emptyMap(),
       memberLabels = memberLabelsResult?.result,
-      timeLog = "mentions: ${mentionsResult.duration}, is-quoted: ${hasBeenQuotedResult.duration}, reactions: ${reactionsResult.duration}, attachments: ${attachmentsResult.duration}, payments: ${paymentsResult.duration}, calls: ${callsResult.duration}, shared-contacts: ${sharedContactsResult.duration}, member-labels: ${memberLabelsResult?.duration ?: "n/a"} >> cpuTime: ${cpuTimeMs.roundedString(2)}, wallTime: ${wallTimeMs.roundedString(2)}"
+      timeLog = "mentions: ${mentionsResult?.duration ?: "skip"}, is-quoted: ${hasBeenQuotedResult.duration}, reactions: ${reactionsResult.duration}, attachments: ${attachmentsResult.duration}, payments: ${paymentsResult?.duration ?: "skip"}, calls: ${callsResult?.duration ?: "skip"}, shared-contacts: ${sharedContactsResult?.duration ?: "skip"}, member-labels: ${memberLabelsResult?.duration ?: "n/a"} >> cpuTime: ${cpuTimeMs.roundedString(2)}, wallTime: ${wallTimeMs.roundedString(2)}"
     )
   }
 

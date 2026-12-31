@@ -6,6 +6,8 @@ import com.bumptech.glide.Glide
 import com.bumptech.glide.GlideBuilder
 import com.bumptech.glide.Registry
 import com.bumptech.glide.annotation.GlideModule
+import com.bumptech.glide.load.engine.cache.MemorySizeCalculator
+import com.bumptech.glide.load.engine.executor.GlideExecutor
 import com.bumptech.glide.module.AppGlideModule
 
 /**
@@ -25,7 +27,19 @@ class SignalGlideModule : AppGlideModule() {
   }
 
   override fun applyOptions(context: Context, builder: GlideBuilder) {
-    builder.setLogLevel(Log.ERROR)
+    val diskThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+    val calculator = MemorySizeCalculator.Builder(context)
+      .setMemoryCacheScreens(3f)
+      .build()
+
+    builder
+      .setLogLevel(Log.ERROR)
+      .setMemorySizeCalculator(calculator)
+      .setDiskCacheExecutor(
+        GlideExecutor.newDiskCacheBuilder()
+          .setThreadCount(diskThreads)
+          .build()
+      )
   }
 
   companion object {

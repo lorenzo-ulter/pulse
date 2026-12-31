@@ -240,6 +240,7 @@ public class ConversationListFragment extends MainFragment implements Conversati
   private SignalBottomActionBar                  bottomActionBar;
   private SignalContextMenu                      activeContextMenu;
   private LifecycleDisposable                    lifecycleDisposable;
+  private final io.reactivex.rxjava3.disposables.CompositeDisposable resumeDisposables = new io.reactivex.rxjava3.disposables.CompositeDisposable();
   private ChatFolderAdapter                      chatFolderAdapter;
   private RecyclerView.SmoothScroller            smoothScroller;
 
@@ -432,6 +433,8 @@ public class ConversationListFragment extends MainFragment implements Conversati
 
     list.setLayoutManager(new LinearLayoutManager(requireActivity()));
     list.setItemAnimator(itemAnimator);
+    list.setHasFixedSize(true);
+    list.setItemViewCacheSize(8);
     list.addItemDecoration(archiveDecoration);
     CachedInflater.from(list.getContext()).cacheUntilLimit(R.layout.conversation_list_item_view, list, 10);
 
@@ -552,6 +555,7 @@ public class ConversationListFragment extends MainFragment implements Conversati
   public void onResume() {
     super.onResume();
 
+    resumeDisposables.clear();
     initializeSearchListener();
     initializeFilterListener();
     SpoilerAnnotation.resetRevealedSpoilers();
@@ -597,9 +601,15 @@ public class ConversationListFragment extends MainFragment implements Conversati
       ExpiredOneTimeBadgeBottomSheetDialogFragment.show(expiredBadge, getParentFragmentManager());
     }
 
-    if (this.bannerManager != null) {
+    if (this.bannerManager != null && (this.bannerManager.hasEnabledBanner() || bannerView.resolved())) {
       this.bannerManager.updateContent(bannerView.get());
     }
+  }
+
+  @Override
+  public void onPause() {
+    resumeDisposables.clear();
+    super.onPause();
   }
 
   @Override
@@ -739,14 +749,14 @@ public class ConversationListFragment extends MainFragment implements Conversati
   }
 
   private void initializeSearchListener() {
-    lifecycleDisposable.add(
+    resumeDisposables.add(
         viewModel.getFilterRequestState().subscribe(request -> {
           updateSearchToolbarHint(request);
           contactSearchViewModel.setConversationFilterRequest(request);
         })
     );
 
-    lifecycleDisposable.add(
+    resumeDisposables.add(
         mainToolbarViewModel.getSearchEventsFlowable().subscribe(event -> {
           if (event instanceof MainToolbarViewModel.Event.Search.Open) {
             onSearchOpen();
@@ -760,7 +770,7 @@ public class ConversationListFragment extends MainFragment implements Conversati
   }
 
   private void initializeFilterListener() {
-    lifecycleDisposable.add(
+    resumeDisposables.add(
         mainToolbarViewModel.getChatEventsFlowable().subscribe(event -> {
           if (event instanceof MainToolbarViewModel.Event.Chats.ApplyFilter) {
             handleFilterUnreadChats();
@@ -895,7 +905,9 @@ public class ConversationListFragment extends MainFragment implements Conversati
     );
 
     this.bannerManager = new BannerManager(bannerRepositories);
-    this.bannerManager.updateContent(bannerView.get());
+    if (this.bannerManager.hasEnabledBanner()) {
+      this.bannerManager.updateContent(bannerView.get());
+    }
   }
 
   private void maybeScheduleRefreshProfileJob() {

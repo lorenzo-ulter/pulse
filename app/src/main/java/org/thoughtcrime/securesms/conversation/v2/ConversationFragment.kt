@@ -1205,8 +1205,10 @@ class ConversationFragment :
       split.second
     }
 
-    binding.conversationItemRecycler.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-      viewModel.onChatBoundsChanged(Rect(left, top, right, bottom))
+    binding.conversationItemRecycler.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+      if (left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom) {
+        viewModel.onChatBoundsChanged(Rect(left, top, right, bottom))
+      }
     }
 
     binding.toolbar.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
@@ -1217,20 +1219,24 @@ class ConversationFragment :
 
       // Bug: LinearLayoutManger can get stuck and not layout children under Compose's AndroidFragment if updated too quickly.
       val rv = binding.conversationItemRecycler
-      applyToolbarPaddingRunnable?.let { rv.removeCallbacks(it) }
-      val runnable = Runnable {
-        if (view == null) return@Runnable
-        rv.padding(top = bottom)
-        if (bottom != oldBottom && ::conversationHeaderPositionDecoration.isInitialized) {
-          val newMargin = bottom + 16.dp
-          if (conversationHeaderPositionDecoration.toolbarMargin != newMargin) {
+      val newMargin = bottom + 16.dp
+      val paddingChanged = rv.paddingTop != bottom
+      val marginChanged = bottom != oldBottom && ::conversationHeaderPositionDecoration.isInitialized && conversationHeaderPositionDecoration.toolbarMargin != newMargin
+      if (paddingChanged || marginChanged) {
+        applyToolbarPaddingRunnable?.let { rv.removeCallbacks(it) }
+        val runnable = Runnable {
+          if (view == null) return@Runnable
+          if (rv.paddingTop != bottom) {
+            rv.padding(top = bottom)
+          }
+          if (::conversationHeaderPositionDecoration.isInitialized && conversationHeaderPositionDecoration.toolbarMargin != newMargin) {
             conversationHeaderPositionDecoration.toolbarMargin = newMargin
             rv.invalidateItemDecorations()
           }
         }
+        applyToolbarPaddingRunnable = runnable
+        rv.post(runnable)
       }
-      applyToolbarPaddingRunnable = runnable
-      rv.post(runnable)
 
       updateMinimumVisibleContent()
     }
@@ -1692,24 +1698,29 @@ class ConversationFragment :
       return
     }
 
-    if (args.conversationScreenType == ConversationScreenType.NORMAL) {
-      CachedInflater.from(requireContext()).apply {
-        cacheUntilLimit(R.layout.v2_conversation_fragment, chatHost, 1)
-        cacheUntilLimit(R.layout.v2_conversation_item_text_only_incoming, binding.conversationItemRecycler, 15)
-        cacheUntilLimit(R.layout.v2_conversation_item_text_only_outgoing, binding.conversationItemRecycler, 15)
-        cacheUntilLimit(R.layout.conversation_item_received_multimedia, binding.conversationItemRecycler, 6)
-        cacheUntilLimit(R.layout.conversation_item_sent_multimedia, binding.conversationItemRecycler, 6)
-        cacheUntilLimit(R.layout.conversation_item_received_thumbnail, binding.conversationItemRecycler, 4)
-        cacheUntilLimit(R.layout.conversation_item_sent_thumbnail, binding.conversationItemRecycler, 4)
-        cacheUntilLimit(R.layout.conversation_item_thumbnail_thumbnail_view_stub, binding.conversationItemRecycler, 8)
-        cacheUntilLimit(R.layout.conversation_item_received_audio, binding.conversationItemRecycler, 2)
-        cacheUntilLimit(R.layout.conversation_item_sent_audio, binding.conversationItemRecycler, 2)
-        cacheUntilLimit(R.layout.conversation_item_update, binding.conversationItemRecycler, 3)
-      }
-    }
-
     activity?.supportStartPostponedEnterTransition()
     internalDidFirstFrameRender.update { true }
+
+    if (args.conversationScreenType == ConversationScreenType.NORMAL) {
+      Looper.myQueue().addIdleHandler {
+        if (view != null && isAdded) {
+          CachedInflater.from(requireContext()).apply {
+            cacheUntilLimit(R.layout.v2_conversation_fragment, chatHost, 1)
+            cacheUntilLimit(R.layout.v2_conversation_item_text_only_incoming, binding.conversationItemRecycler, 15)
+            cacheUntilLimit(R.layout.v2_conversation_item_text_only_outgoing, binding.conversationItemRecycler, 15)
+            cacheUntilLimit(R.layout.conversation_item_received_multimedia, binding.conversationItemRecycler, 6)
+            cacheUntilLimit(R.layout.conversation_item_sent_multimedia, binding.conversationItemRecycler, 6)
+            cacheUntilLimit(R.layout.conversation_item_received_thumbnail, binding.conversationItemRecycler, 4)
+            cacheUntilLimit(R.layout.conversation_item_sent_thumbnail, binding.conversationItemRecycler, 4)
+            cacheUntilLimit(R.layout.conversation_item_thumbnail_thumbnail_view_stub, binding.conversationItemRecycler, 8)
+            cacheUntilLimit(R.layout.conversation_item_received_audio, binding.conversationItemRecycler, 2)
+            cacheUntilLimit(R.layout.conversation_item_sent_audio, binding.conversationItemRecycler, 2)
+            cacheUntilLimit(R.layout.conversation_item_update, binding.conversationItemRecycler, 3)
+          }
+        }
+        false
+      }
+    }
 
     if (requireActivity() is ConversationActivity) {
       val backPressedCallback = BackPressedCallback()
@@ -2762,7 +2773,9 @@ class ConversationFragment :
 
     val glass = binding.conversationItemRecyclerFrame
     layoutManager = ConversationLayoutManager(requireContext()) { glass.spaceBelow }
+    layoutManager.initialPrefetchItemCount = 6
     binding.conversationItemRecycler.setHasFixedSize(false)
+    binding.conversationItemRecycler.setItemViewCacheSize(12)
     binding.conversationItemRecycler.layoutManager = layoutManager
     scrollListener = ScrollListener()
     binding.conversationItemRecycler.addOnScrollListener(scrollListener!!)
@@ -2834,7 +2847,9 @@ class ConversationFragment :
     )
 
     val statusBarInset = ViewCompat.getRootWindowInsets(binding.root)?.getInsets(WindowInsetsCompat.Type.systemBars())?.top ?: 0
-    conversationHeaderPositionDecoration.toolbarMargin = statusBarInset + resources.getDimensionPixelSize(R.dimen.signal_m3_toolbar_height) + 16.dp
+    val initialToolbarBottom = statusBarInset + resources.getDimensionPixelSize(R.dimen.signal_m3_toolbar_height)
+    binding.conversationItemRecycler.padding(top = initialToolbarBottom)
+    conversationHeaderPositionDecoration.toolbarMargin = initialToolbarBottom + 16.dp
     binding.conversationItemRecycler.addItemDecoration(conversationHeaderPositionDecoration)
 
     conversationItemDecorations = ConversationItemDecorations(hasWallpaper = args.hasWallpaper)
@@ -4012,6 +4027,8 @@ class ConversationFragment :
     }
 
     private var pendingHide = false
+    private var lastHeaderText: String? = null
+    private var lastHeaderTimestampDay: Long = Long.MIN_VALUE
 
     fun show() {
       if (binding.scrollDateHeader.text.isNullOrEmpty()) {
@@ -4027,7 +4044,19 @@ class ConversationFragment :
 
     fun bind(message: ConversationMessage?) {
       if (message != null) {
-        binding.scrollDateHeader.text = DateUtils.getConversationDateHeaderString(requireContext(), Locale.getDefault(), message.conversationTimestamp)
+        val timestamp = message.conversationTimestamp
+        // Fast check: messages within the same UTC 6-hour bucket almost always share the same local date;
+        // compare formatted text before touching TextView to avoid triggering a root ConstraintLayout relayout on every scroll frame.
+        val dayKey = timestamp / 3_600_000L
+        if (dayKey == lastHeaderTimestampDay && lastHeaderText != null) {
+          return
+        }
+        val formatted = DateUtils.getConversationDateHeaderString(requireContext(), Locale.getDefault(), timestamp)
+        lastHeaderTimestampDay = dayKey
+        if (formatted != lastHeaderText) {
+          lastHeaderText = formatted
+          binding.scrollDateHeader.text = formatted
+        }
       }
     }
 
@@ -5648,11 +5677,9 @@ class ConversationFragment :
 
     override fun afterTextChanged(s: Editable) {
       if (composeText.textTrimmed.isEmpty() || beforeLength == 0) {
-        composeText.postDelayed({
-          if (lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) {
-            updateToggleButtonState()
-          }
-        }, 50)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+          updateToggleButtonState()
+        }
       }
 
       if (!inputPanel.inEditMessageMode()) {

@@ -259,7 +259,7 @@ private const val LARGE_TEXT_SCALE = 1.5f
 private fun Modifier.storyCardSize(): Modifier = layout { measurable, constraints ->
   val width = constraints.maxWidth
   val shapeHeight = if (fontScale >= LARGE_TEXT_SCALE) width / 2 else width * 4 / 3
-  val height = maxOf(shapeHeight, measurable.minIntrinsicHeight(width))
+  val height = if (fontScale >= LARGE_TEXT_SCALE) maxOf(shapeHeight, measurable.minIntrinsicHeight(width)) else shapeHeight
   val placeable = measurable.measure(Constraints.fixed(width, height))
   layout(width, height) { placeable.place(0, 0) }
 }

@@ -177,9 +177,6 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
     this.thumbSize               = (int) DimensionUnit.SP.toPixels(16f);
     this.thumbTarget             = new GlideLiveDataTarget(thumbSize, thumbSize);
     this.searchStyleFactory      = () -> new CharacterStyle[] { new ForegroundColorSpan(ContextCompat.getColor(getContext(), org.signal.core.ui.R.color.signal_colorOnSurface)), SpanUtil.getBoldSpan() };
-
-    getLayoutTransition().setDuration(150);
-    getLayoutTransition().setAnimateParentHierarchy(false);
   }
 
   /**
@@ -240,6 +237,7 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
     this.thread             = thread;
     this.locale             = locale;
     this.highlightSubstring = highlightSubstring;
+    this.lastBoundRecipient = thread.getRecipient();
 
     observeRecipient(lifecycleOwner, thread.getRecipient().live());
     observeDisplayBody(null, null);
@@ -269,10 +267,6 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
     observeDisplayBody(lifecycleOwner, displayBody);
 
     if (thread.getDate() > 0) {
-      dateView.setTypeface(thread.isRead() ? LIGHT_TYPEFACE : BOLD_TYPEFACE);
-      dateView.setTextColor(thread.isRead() ? ContextCompat.getColor(getContext(), R.color.signal_text_secondary)
-                                            : ContextCompat.getColor(getContext(), R.color.signal_text_primary));
-
       updateDateView = () -> {
         Pair<String, String> date = DateUtils.getBriefRelativeTimeSpanString(getContext(), locale, thread.getDate());
         dateView.setText(date.getFirst());
@@ -290,7 +284,7 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
 
     setActiveRecipientId(activeRecipientId);
     setStatusIcons(thread);
-    setSelectedConversations(selectedConversations);
+    applySelectedConversations(selectedConversations, false);
     setBadgeFromRecipient(recipient.get());
     setUnreadIndicator(thread);
     GlassStyle.styleChatRow(fromView, subjectView, dateView, thread.isRead());
@@ -419,12 +413,17 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
 
   @Override
   public void setSelectedConversations(@NonNull ConversationSet conversations) {
+    applySelectedConversations(conversations, true);
+  }
+
+  private void applySelectedConversations(@NonNull ConversationSet conversations, boolean updateAvatar) {
+    boolean previousBatchMode = this.batchMode;
     this.batchMode = !conversations.isEmpty();
 
     boolean selected = batchMode && conversations.containsThreadId(thread.getThreadId());
     setSelected(selected);
 
-    if (recipient != null) {
+    if (updateAvatar && recipient != null && previousBatchMode != this.batchMode) {
       contactPhotoImage.setAvatar(requestManager, recipient.get(), !batchMode);
     }
 
@@ -580,11 +579,18 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
     unreadIndicator.setText(unreadCount > 0 ? String.valueOf(unreadCount) : " ");
   }
 
+  private @Nullable Recipient lastBoundRecipient;
+
   private void onRecipientChanged(@NonNull Recipient recipient) {
     if (this.recipient == null || !this.recipient.getId().equals(recipient.getId())) {
       Log.w(TAG, "Bad change! Local recipient doesn't match. Ignoring. Local: " + (this.recipient == null ? "null" : this.recipient.getId()) + ", Changed: " + recipient.getId());
       return;
     }
+
+    if (this.lastBoundRecipient == recipient) {
+      return;
+    }
+    this.lastBoundRecipient = recipient;
 
     if (highlightSubstring != null) {
       String name;
@@ -717,7 +723,13 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
         SpannableStringBuilder sourceBody = new SpannableStringBuilder(thread.getBody());
         MessageStyler.style(thread.getDate(), thread.getBodyRanges(), sourceBody);
 
-        CharSequence              body      = StringUtil.replace(sourceBody, '\n', " ");
+        CharSequence body = StringUtil.replace(sourceBody, '\n', " ");
+
+        // Fast path: 1:1 text-only snippet needs no Glide target, MediatorLiveData, or 250ms loading timer.
+        if (thread.getSnippetUri() == null && !thread.getRecipient().isGroup()) {
+          return LiveDataUtil.just(SpannableString.valueOf(body));
+        }
+
         LiveData<SpannableString> finalBody = Transformations.switchMap(createFinalBodyWithMediaIcon(context, body, thread, requestManager, thumbSize, thumbTarget), updatedBody -> {
           if (thread.getRecipient().isGroup()) {
             RecipientId groupMessageSender = thread.getGroupMessageSender();
@@ -729,7 +741,7 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
           return LiveDataUtil.just(new SpannableString(updatedBody));
         });
 
-        return whileLoadingShow(sourceBody, finalBody);
+        return whileLoadingShow(body, finalBody);
       }
     }
   }
@@ -764,7 +776,7 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
                  .override(thumbSize, thumbSize)
                  .transform(
                      new OverlayTransformation(ContextCompat.getColor(context, R.color.transparent_black_08)),
-                     new CenterCrop()
+                     CENTER_CROP
                  )
                  .into(thumbTarget);
 
@@ -802,11 +814,13 @@ public final class ConversationListItem extends ConstraintLayout implements Bind
     return new SpannableString(builder);
   }
 
+  private static final CenterCrop CENTER_CROP = new CenterCrop();
+
   /**
-   * After a short delay, if the main data hasn't shown yet, then a loading message is displayed.
+   * Show the loading/fallback text immediately without a 250ms blank delay, swapping once async data resolves.
    */
   private static @NonNull LiveData<SpannableString> whileLoadingShow(@NonNull CharSequence loading, @NonNull LiveData<SpannableString> string) {
-    return LiveDataUtil.until(string, LiveDataUtil.delay(250, SpannableString.valueOf(loading)));
+    return LiveDataUtil.until(string, LiveDataUtil.just(SpannableString.valueOf(loading)));
   }
 
   private static @NonNull LiveData<SpannableString> emphasisAdded(@NonNull Context context, @NonNull String string, @ColorInt int defaultTint) {

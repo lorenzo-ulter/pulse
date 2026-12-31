@@ -22,7 +22,7 @@ class AttachmentKeyboardViewModel(
     return refreshRecentMedia
       .flatMapSingle {
         mediaRepository
-          .recentMedia
+          .getRecentMedia(120)
       }
       .observeOn(AndroidSchedulers.mainThread())
   }

@@ -75,13 +75,21 @@ public class MediaRepository {
    * Retrieves a list of recent media items (images and videos).
    */
   public Single<List<Media>> getRecentMedia() {
+    return getRecentMedia(MAX_MEDIA_ITEMS);
+  }
+
+  /**
+   * Retrieves up to [limit] recent media items (images and videos), avoiding full-gallery MediaStore scans.
+   */
+  public Single<List<Media>> getRecentMedia(int limit) {
     return Single.<List<Media>>fromCallable(() -> {
                    if (!StorageUtil.canReadAnyFromMediaStore()) {
                      Log.w(TAG, "No storage permissions!", new Throwable());
                      return Collections.emptyList();
                    }
 
-                   return getMediaInBucket(AppDependencies.getApplication(), Media.ALL_MEDIA_BUCKET_ID);
+                   List<Media> combined = getMediaInBucket(AppDependencies.getApplication(), Media.ALL_MEDIA_BUCKET_ID, limit);
+                   return combined.size() > limit ? new ArrayList<>(combined.subList(0, limit)) : combined;
                  })
                  .onErrorReturn(t -> {
                    Log.w(TAG, "Unable to get recent media", t);
@@ -253,10 +261,15 @@ public class MediaRepository {
 
   @WorkerThread
   private @NonNull List<Media> getMediaInBucket(@NonNull Context context, @NonNull String bucketId) {
+    return getMediaInBucket(context, bucketId, MAX_MEDIA_ITEMS);
+  }
+
+  @WorkerThread
+  private @NonNull List<Media> getMediaInBucket(@NonNull Context context, @NonNull String bucketId, int limit) {
     Stopwatch stopwatch = new Stopwatch("getMediaInBucket");
 
-    List<Media> images = getMediaInBucket(context, bucketId, Images.Media.EXTERNAL_CONTENT_URI, true);
-    List<Media> videos = getMediaInBucket(context, bucketId, Video.Media.EXTERNAL_CONTENT_URI, false);
+    List<Media> images = getMediaInBucket(context, bucketId, Images.Media.EXTERNAL_CONTENT_URI, true, limit);
+    List<Media> videos = getMediaInBucket(context, bucketId, Video.Media.EXTERNAL_CONTENT_URI, false, limit);
     List<Media> media  = new ArrayList<>(images.size() + videos.size());
 
     stopwatch.split("post fetch");
@@ -272,10 +285,16 @@ public class MediaRepository {
 
   @WorkerThread
   private @NonNull List<Media> getMediaInBucket(@NonNull Context context, @NonNull String bucketId, @NonNull Uri contentUri, boolean isImage) {
-    List<Media> media         = new LinkedList<>();
-    String      selection     = Images.Media.BUCKET_ID + " = ? AND " + isNotPending() + " AND " + Images.Media.MIME_TYPE + " NOT LIKE ?";
-    String[]    selectionArgs = new String[] { bucketId, "%image/svg%" };
-    String      sortBy        = Images.Media.DATE_MODIFIED + " DESC";
+    return getMediaInBucket(context, bucketId, contentUri, isImage, MAX_MEDIA_ITEMS);
+  }
+
+  @WorkerThread
+  private @NonNull List<Media> getMediaInBucket(@NonNull Context context, @NonNull String bucketId, @NonNull Uri contentUri, boolean isImage, int limit) {
+    int         effectiveLimit = Math.min(limit, MAX_MEDIA_ITEMS);
+    List<Media> media          = new ArrayList<>(Math.min(effectiveLimit, 128));
+    String      selection      = Images.Media.BUCKET_ID + " = ? AND " + isNotPending() + " AND " + Images.Media.MIME_TYPE + " NOT LIKE ?";
+    String[]    selectionArgs  = new String[] { bucketId, "%image/svg%" };
+    String      sortBy         = Images.Media.DATE_MODIFIED + " DESC";
 
     String[] projection;
 
@@ -292,25 +311,47 @@ public class MediaRepository {
       selectionArgs = SqlUtil.buildArgs("%image/svg%");
     }
 
-    try (Cursor cursor = context.getContentResolver().query(contentUri, projection, selection, selectionArgs, sortBy)) {
-      while (cursor != null && cursor.moveToNext() && media.size() < MAX_MEDIA_ITEMS) {
-        long   rowId       = cursor.getLong(cursor.getColumnIndexOrThrow(projection[0]));
-        Uri    uri         = ContentUris.withAppendedId(contentUri, rowId);
-        String mimetype    = cursor.getString(cursor.getColumnIndexOrThrow(Images.Media.MIME_TYPE));
-        long   date        = cursor.getLong(cursor.getColumnIndexOrThrow(Images.Media.DATE_MODIFIED));
-        int    orientation;
-        if (isImage) {
-          orientation = cursor.getInt(cursor.getColumnIndexOrThrow(Images.Media.ORIENTATION));
-        } else {
-          int orientationIdx = cursor.getColumnIndex(MediaStore.MediaColumns.ORIENTATION);
-          orientation = orientationIdx != -1 ? cursor.getInt(orientationIdx) : 0;
-        }
-        int    width       = cursor.getInt(cursor.getColumnIndexOrThrow(getWidthColumn(orientation)));
-        int    height      = cursor.getInt(cursor.getColumnIndexOrThrow(getHeightColumn(orientation)));
-        long   size        = cursor.getLong(cursor.getColumnIndexOrThrow(Images.Media.SIZE));
-        long   duration    = !isImage ? cursor.getInt(cursor.getColumnIndexOrThrow(Video.Media.DURATION)) : 0;
+    int sentMediaQualityCode = SignalStore.settings().getSentMediaQuality().code;
 
-        media.add(fixMimeType(context, new Media(uri, mimetype, date, width, height, size, duration, false, false, bucketId, null, TransformProperties.forSentMediaQuality(SignalStore.settings().getSentMediaQuality().code), null)));
+    Cursor cursor;
+    if (Build.VERSION.SDK_INT >= 26) {
+      android.os.Bundle queryArgs = new android.os.Bundle();
+      queryArgs.putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, selection);
+      queryArgs.putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs);
+      queryArgs.putStringArray(android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS, new String[] { Images.Media.DATE_MODIFIED });
+      queryArgs.putInt(android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION, android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING);
+      queryArgs.putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, effectiveLimit);
+      cursor = context.getContentResolver().query(contentUri, projection, queryArgs, null);
+    } else {
+      cursor = context.getContentResolver().query(contentUri, projection, selection, selectionArgs, sortBy);
+    }
+
+    try (Cursor c = cursor) {
+      if (c != null && c.moveToFirst()) {
+        int idIdx          = c.getColumnIndexOrThrow(projection[0]);
+        int mimeIdx        = c.getColumnIndexOrThrow(Images.Media.MIME_TYPE);
+        int dateIdx        = c.getColumnIndexOrThrow(Images.Media.DATE_MODIFIED);
+        int orientationIdx = isImage ? c.getColumnIndexOrThrow(Images.Media.ORIENTATION)
+                                     : c.getColumnIndex(MediaStore.MediaColumns.ORIENTATION);
+        int widthIdx       = c.getColumnIndexOrThrow(Images.Media.WIDTH);
+        int heightIdx      = c.getColumnIndexOrThrow(Images.Media.HEIGHT);
+        int sizeIdx        = c.getColumnIndexOrThrow(Images.Media.SIZE);
+        int durationIdx    = !isImage ? c.getColumnIndexOrThrow(Video.Media.DURATION) : -1;
+
+        do {
+          long   rowId       = c.getLong(idIdx);
+          Uri    uri         = ContentUris.withAppendedId(contentUri, rowId);
+          String mimetype    = c.getString(mimeIdx);
+          long   date        = c.getLong(dateIdx);
+          int    orientation = orientationIdx != -1 ? c.getInt(orientationIdx) : 0;
+          boolean swapped    = orientation == 90 || orientation == 270;
+          int    width       = c.getInt(swapped ? heightIdx : widthIdx);
+          int    height      = c.getInt(swapped ? widthIdx : heightIdx);
+          long   size        = c.getLong(sizeIdx);
+          long   duration    = durationIdx != -1 ? c.getInt(durationIdx) : 0;
+
+          media.add(fixMimeType(context, new Media(uri, mimetype, date, width, height, size, duration, false, false, bucketId, null, TransformProperties.forSentMediaQuality(sentMediaQualityCode), null)));
+        } while (c.moveToNext() && media.size() < effectiveLimit);
       }
     }
 

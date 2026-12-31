@@ -205,14 +205,26 @@ open class V2ConversationItemTextOnlyViewHolder<Model : MappingModel<Model>>(
     invalidateFooterDrawable(coordinateRoot)
   }
 
+  private var lastIncomingBubbleColor: Int = 0
+  private var lastIncomingChatColors: ChatColors? = null
+
+  fun unbind() {
+    if (this::conversationMessage.isInitialized) {
+      conversationMessage.messageRecord.fromRecipient.live().removeObserver(this)
+    }
+  }
+
+  fun setParentScrolling(isScrolling: Boolean) {
+    val target = if (isScrolling) null else bodyBubbleLayoutTransition
+    if (binding.bodyWrapper.layoutTransition !== target) {
+      binding.bodyWrapper.layoutTransition = target
+    }
+  }
+
   override fun bind(model: Model) {
     var hasProcessedSupportedPayload = false
 
-    binding.bodyWrapper.layoutTransition = if (conversationContext.isParentInScroll) {
-      null
-    } else {
-      bodyBubbleLayoutTransition
-    }
+    setParentScrolling(conversationContext.isParentInScroll)
 
     if (ConversationAdapterBridge.PAYLOAD_PARENT_SCROLLING in payload) {
       if (payload.size == 1) {
@@ -298,16 +310,30 @@ open class V2ConversationItemTextOnlyViewHolder<Model : MappingModel<Model>>(
     if (binding.body.isJumbomoji) {
       bodyBubbleDrawable.setLocalChatColors(transparentChatColors)
     } else if (binding.isIncoming) {
-      bodyBubbleDrawable.setLocalChatColors(ChatColors.forColor(ChatColors.Id.NotSet, themeDelegate.getBodyBubbleColor(conversationMessage)))
+      val color = themeDelegate.getBodyBubbleColor(conversationMessage)
+      val cached = lastIncomingChatColors
+      val incomingColors = if (cached != null && lastIncomingBubbleColor == color) {
+        cached
+      } else {
+        ChatColors.forColor(ChatColors.Id.NotSet, color).also {
+          lastIncomingBubbleColor = color
+          lastIncomingChatColors = it
+        }
+      }
+      bodyBubbleDrawable.setLocalChatColors(incomingColors)
     } else {
       bodyBubbleDrawable.clearLocalChatColors()
     }
 
     binding.reply.setBackgroundColor(themeDelegate.getReplyIconBackgroundColor())
 
-    itemView.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-      topMargin = shape.topPadding.toInt()
-      bottomMargin = shape.bottomPadding.toInt()
+    val targetTop = shape.topPadding.toInt()
+    val targetBottom = shape.bottomPadding.toInt()
+    val lp = itemView.layoutParams as? ViewGroup.MarginLayoutParams
+    if (lp != null && (lp.topMargin != targetTop || lp.bottomMargin != targetBottom)) {
+      lp.topMargin = targetTop
+      lp.bottomMargin = targetBottom
+      itemView.layoutParams = lp
     }
   }
 
@@ -603,8 +629,12 @@ open class V2ConversationItemTextOnlyViewHolder<Model : MappingModel<Model>>(
     val photoView = binding.senderPhoto ?: return
 
     photoView.apply {
-      visibility = if (shape.isEndingShape) View.VISIBLE else View.INVISIBLE
-      setAvatar(conversationContext.requestManager, conversationMessage.messageRecord.fromRecipient, false)
+      if (shape.isEndingShape) {
+        visibility = View.VISIBLE
+        setAvatar(conversationContext.requestManager, conversationMessage.messageRecord.fromRecipient, false)
+      } else {
+        visibility = View.INVISIBLE
+      }
 
       setOnClickListener {
         if (conversationContext.selectedItems.isEmpty()) {

@@ -53,6 +53,10 @@ class ChatColorsDrawable(
    */
   private val path = Path()
   private val rect = RectF()
+  private val outlinePath = Path()
+  private val outlineRect = RectF()
+  private val solidPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+  private var hasUniformCorners = true
 
   private var corners: FloatArray = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
 
@@ -70,11 +74,15 @@ class ChatColorsDrawable(
         }
       }
     } else {
-      path.reset()
       rect.set(bounds)
-      path.addRoundRect(rect, corners, Path.Direction.CW)
-      canvas.withClip(path) {
-        canvas.drawColor(chatColors.asSingleColor())
+      solidPaint.color = chatColors.asSingleColor()
+      if (hasUniformCorners) {
+        val radius = corners[0]
+        canvas.drawRoundRect(rect, radius, radius, solidPaint)
+      } else {
+        path.rewind()
+        path.addRoundRect(rect, corners, Path.Direction.CW)
+        canvas.drawPath(path, solidPaint)
       }
     }
   }
@@ -93,7 +101,12 @@ class ChatColorsDrawable(
     val mask = getMask()
 
     if (chatColors.isGradient() && mask != null) {
-      val layer = if (alpha < 1f) canvas.saveLayerAlpha(null, (alpha * 255).toInt()) else canvas.save()
+      val layer = if (alpha < 1f) {
+        shape.computeBounds(rect, true)
+        canvas.saveLayerAlpha(rect, (alpha * 255).toInt())
+      } else {
+        canvas.save()
+      }
       canvas.clipPath(shape)
       canvas.translate(maskX, maskY)
       mask.draw(canvas)
@@ -121,14 +134,19 @@ class ChatColorsDrawable(
    */
   @Suppress("DEPRECATION")
   override fun getOutline(outline: Outline) {
-    val path = Path()
-    path.addRoundRect(
-      bounds.toRectF(),
+    outlineRect.set(bounds)
+    if (hasUniformCorners) {
+      outline.setRoundRect(bounds, corners[0])
+      return
+    }
+    outlinePath.rewind()
+    outlinePath.addRoundRect(
+      outlineRect,
       corners,
       Path.Direction.CW
     )
 
-    outline.setConvexPath(path)
+    outline.setConvexPath(outlinePath)
   }
 
   /**
@@ -159,6 +177,8 @@ class ChatColorsDrawable(
   fun setCorners(corners: FloatArray) {
     if (!this.corners.contentEquals(corners)) {
       this.corners = corners
+      val r0 = corners[0]
+      hasUniformCorners = corners.all { it == r0 }
       invalidateSelf()
     }
   }
@@ -201,8 +221,11 @@ class ChatColorsDrawable(
 
   object ChatColorsItemDecoration : RecyclerView.ItemDecoration() {
     override fun onDraw(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
-      parent.children.map { parent.getChildViewHolder(it) }.filterIsInstance<ChatColorsDrawableInvalidator>().forEach { element ->
-        element.invalidateChatColorsDrawable(parent)
+      for (i in 0 until parent.childCount) {
+        val holder = parent.getChildViewHolder(parent.getChildAt(i))
+        if (holder is ChatColorsDrawableInvalidator) {
+          holder.invalidateChatColorsDrawable(parent)
+        }
       }
     }
   }
