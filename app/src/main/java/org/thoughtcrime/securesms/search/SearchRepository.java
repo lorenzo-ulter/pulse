@@ -274,13 +274,19 @@ public class SearchRepository {
     }
 
     List<MessageResult> results = new ArrayList<>();
+    Map<Long, Recipient> threadRecipientCache = new HashMap<>();
 
     try (MessageTable.Reader reader = messageTable.getMessages(mentionQueryResults.keySet())) {
       for (MessageRecord record : reader) {
         BodyRangeList bodyRanges = record.getMessageRanges();
         List<Mention> mentions   = mentionQueryResults.get(record.getId());
 
-        Recipient conversationRecipient = threadTable.getRecipientForThreadId(record.getThreadId());
+        long threadId = record.getThreadId();
+        Recipient conversationRecipient = threadRecipientCache.get(threadId);
+        if (conversationRecipient == null && !threadRecipientCache.containsKey(threadId)) {
+          conversationRecipient = threadTable.getRecipientForThreadId(threadId);
+          threadRecipientCache.put(threadId, conversationRecipient);
+        }
 
         if (Util.hasItems(mentions) && conversationRecipient != null) {
           SpannableString body = new SpannableString(record.getBody());

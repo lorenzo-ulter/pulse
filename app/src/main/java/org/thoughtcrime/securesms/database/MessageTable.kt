@@ -3822,7 +3822,7 @@ open class MessageTable(context: Context?, databaseHelper: SignalDatabase) : Dat
     }
 
     if (!message.storyType.isStory) {
-      if (message.outgoingQuote == null && editedMessage == null && !hasCollapsed) {
+      if (editedMessage == null && !hasCollapsed) {
         AppDependencies.databaseObserver.notifyMessageInsertObservers(threadId, MessageId(messageId))
       } else {
         AppDependencies.databaseObserver.notifyConversationListeners(threadId)

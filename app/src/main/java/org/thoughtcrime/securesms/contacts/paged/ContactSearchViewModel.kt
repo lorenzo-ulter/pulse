@@ -74,7 +74,7 @@ class ContactSearchViewModel(
 
   companion object {
     private const val QUERY = "query"
-    private const val SEARCH_DEBOUNCE_MILLIS = 300L
+    private const val SEARCH_DEBOUNCE_MILLIS = 80L
   }
 
   private val safetyNumberRepository: SafetyNumberRepository by lazy { SafetyNumberRepository() }
@@ -192,7 +192,7 @@ class ContactSearchViewModel(
         val completedSections = Channel<ContactSearchSectionResult>(capacity = parallelSections.size)
 
         parallelSections.forEach { section ->
-          launch(Dispatchers.Default) {
+          launch(Dispatchers.IO) {
             completedSections.send(querySection(section, query, contactSearchConfiguration.searchFilter))
           }
         }

@@ -546,7 +546,6 @@ class MainActivity :
     mediaController = VoiceNoteMediaController(this, true)
 
     handleDeepLinkIntent(intent, isNewActivity = true)
-    CachedInflater.from(this).clear()
 
     lifecycleDisposable += vitalsViewModel.vitalsState.subscribe(this::presentVitalsState)
     SignalTrace.endSection()

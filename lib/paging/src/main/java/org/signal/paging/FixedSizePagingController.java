@@ -3,6 +3,7 @@ package org.signal.paging;
 import androidx.annotation.NonNull;
 
 import org.signal.core.util.ThreadUtil;
+import org.signal.core.util.concurrent.SerialExecutor;
 import org.signal.core.util.concurrent.SignalExecutors;
 import org.signal.core.util.logging.Log;
 
@@ -24,9 +25,10 @@ class FixedSizePagingController<Key, Data> implements PagingController<Key> {
 
   private static final String TAG = Log.tag(FixedSizePagingController.class);
 
-  private static final Executor FETCH_EXECUTOR = SignalExecutors.newCachedSingleThreadExecutor("signal-FixedSizePagingController", ThreadUtil.PRIORITY_UI_BLOCKING_THREAD);
-  private static final boolean  DEBUG          = false;
+  private static final Executor SHARED_FETCH_POOL = SignalExecutors.newCachedBoundedExecutor("signal-FixedSizePagingController", ThreadUtil.PRIORITY_UI_BLOCKING_THREAD, 2, 4, 30);
+  private static final boolean  DEBUG             = false;
 
+  private final Executor                    FETCH_EXECUTOR = new SerialExecutor(SHARED_FETCH_POOL);
   private final PagedDataSource<Key, Data>  dataSource;
   private final PagingConfig                config;
   private final DataStream<Data>            dataStream;

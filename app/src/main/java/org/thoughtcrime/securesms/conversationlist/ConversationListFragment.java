@@ -601,7 +601,7 @@ public class ConversationListFragment extends MainFragment implements Conversati
       ExpiredOneTimeBadgeBottomSheetDialogFragment.show(expiredBadge, getParentFragmentManager());
     }
 
-    if (this.bannerManager != null) {
+    if (this.bannerManager != null && (this.bannerManager.hasEnabledBanner() || bannerView.resolved())) {
       this.bannerManager.updateContent(bannerView.get());
     }
   }
@@ -905,7 +905,9 @@ public class ConversationListFragment extends MainFragment implements Conversati
     );
 
     this.bannerManager = new BannerManager(bannerRepositories);
-    this.bannerManager.updateContent(bannerView.get());
+    if (this.bannerManager.hasEnabledBanner()) {
+      this.bannerManager.updateContent(bannerView.get());
+    }
   }
 
   private void maybeScheduleRefreshProfileJob() {

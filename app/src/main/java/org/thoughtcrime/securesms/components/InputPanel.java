@@ -84,7 +84,7 @@ public class InputPanel extends ConstraintLayout
 
   private static final long QUOTE_REVEAL_DURATION_MILLIS = 150;
   private static final int  FADE_TIME                    = 150;
-  private static final long LONGEST_BOX_HOLD_MILLIS      = 300;
+  private static final long LONGEST_BOX_HOLD_MILLIS      = 400;
 
   private RecyclerView          stickerSuggestion;
   private Stub<QuoteView>       quoteViewStub;

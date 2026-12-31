@@ -37,6 +37,8 @@ class BannerManager @JvmOverloads constructor(
     val TAG = Log.tag(BannerManager::class)
   }
 
+  fun hasEnabledBanner(): Boolean = banners.any { it.enabled }
+
   private fun selectEnabledBanner(): Banner<Any>? = banners.firstOrNull { it.enabled } as Banner<Any>?
 
   /**

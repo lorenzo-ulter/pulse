@@ -128,6 +128,7 @@ class ChatItemAnimator(
   }
 
   private val motions = LinkedHashMap<RecyclerView.ViewHolder, Motion>()
+  private val frameMotions = ArrayList<Motion>()
 
   // Of the layout that is going on.
   private val neighbours = mutableListOf<Neighbour>()
@@ -356,7 +357,10 @@ class ChatItemAnimator(
     lastFrame = frameNanos
 
     flight.onFrame(clock)
-    for (motion in motions.values.toList()) {
+    frameMotions.clear()
+    frameMotions.addAll(motions.values)
+    for (i in 0 until frameMotions.size) {
+      val motion = frameMotions[i]
       motion.onFrame(clock)
       if (motion.isDone && !flight.isFlying(motion.holder)) {
         finish(motion)
@@ -364,6 +368,7 @@ class ChatItemAnimator(
         motion.apply()
       }
     }
+    frameMotions.clear()
 
     // The dates and the colors of the bubbles are drawn by the list.
     list.invalidate()
@@ -379,15 +384,9 @@ class ChatItemAnimator(
   private fun requestSmoothFrames(isMoving: Boolean) {
     if (Build.VERSION.SDK_INT >= 35 && isMoving != isSmooth) {
       isSmooth = isMoving
-      val fastest = list.display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
-      val rate = if (isMoving) fastest else View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+      val rate = if (isMoving) View.REQUESTED_FRAME_RATE_CATEGORY_HIGH else View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
       list.requestedFrameRate = rate
       flight.requestedFrameRate = rate
-
-      // With the keyboard open, some phones only listen to the window.
-      (list.context.findActivity())?.window?.let { window ->
-        window.attributes = window.attributes.apply { preferredRefreshRate = if (isMoving) fastest else 0f }
-      }
     }
   }
 

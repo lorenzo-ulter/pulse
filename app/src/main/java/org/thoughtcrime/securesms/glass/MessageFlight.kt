@@ -116,6 +116,7 @@ class MessageFlight(
   private val radii = FloatArray(8)
   private val location = IntArray(2)
   private val ownLocation = IntArray(2)
+  private val cachedListAt = PointF()
 
   private val padding = resources.getDimensionPixelSize(R.dimen.message_bubble_horizontal_padding).toFloat()
   private val sentTextColor = ContextCompat.getColor(context, R.color.conversation_item_sent_text_primary_color)
@@ -229,12 +230,15 @@ class MessageFlight(
   fun onFrame(nanos: Long) {
     if (flights.isEmpty()) return
 
-    for (flight in flights.toList()) {
+    var i = flights.size - 1
+    while (i >= 0) {
+      val flight = flights[i]
       if (flight.start == 0L) flight.start = nanos
       flight.seconds = (nanos - flight.start) / 1e9f
 
       (flight.origin as? Box)?.field?.let { if (waiting == null) it.alpha = max(it.alpha, ramp(flight.seconds, FIELD_IN)) }
       if (flight.seconds >= DURATION) arrive(flight)
+      i--
     }
     invalidate()
   }
@@ -271,12 +275,16 @@ class MessageFlight(
   override fun onDraw(canvas: Canvas) {
     if (Build.VERSION.SDK_INT < 29) return
 
+    val hasWork = waiting != null || flights.isNotEmpty()
+    if (!hasWork) return
+
+    locateInto(list, cachedListAt, withTranslation = false)
+
     waiting?.let { box ->
       if (box.hasBubble) {
-        val listAt = locate(list, withTranslation = false)
         path.rewind()
         path.addRoundRect(box.bubble, boxRadius, boxRadius, Path.Direction.CW)
-        sentBubble.drawShape(canvas, path, box.bubbleAlpha, listAt.x, listAt.y)
+        sentBubble.drawShape(canvas, path, box.bubbleAlpha, cachedListAt.x, cachedListAt.y)
       }
       canvas.withClip(box.bubble) {
         box.layout.paint.color = box.textColor(sentTextColor)
@@ -285,13 +293,13 @@ class MessageFlight(
       if (box.bubbleAlpha < 1f) postInvalidateOnAnimation()
     }
 
-    for (flight in flights) {
-      draw(canvas, flight)
+    for (i in 0 until flights.size) {
+      draw(canvas, flights[i], cachedListAt)
     }
   }
 
   @RequiresApi(29)
-  private fun draw(canvas: Canvas, flight: Flight) {
+  private fun draw(canvas: Canvas, flight: Flight, listAt: PointF) {
     val item = flight.holder.itemView
     val bubble = flight.bubble
     val colors = bubble.background as? ChatColorsDrawable ?: return
@@ -302,7 +310,6 @@ class MessageFlight(
     val across = ease(seconds, SPEED_ACROSS)
     val up = ease(seconds, ChatSlide.STIFFNESS.toFloat())
 
-    val listAt = locate(list, withTranslation = false)
     val itemX = listAt.x + item.left
     val itemY = listAt.y + listShift() + item.top + item.translationY
     target.set(itemX + bubble.left, itemY + bubble.top, itemX + bubble.right, itemY + bubble.bottom)
@@ -426,10 +433,16 @@ class MessageFlight(
   }
 
   private fun locate(view: View, withTranslation: Boolean = true): PointF {
+    val out = PointF()
+    locateInto(view, out, withTranslation)
+    return out
+  }
+
+  private fun locateInto(view: View, out: PointF, withTranslation: Boolean = true) {
     view.getLocationInWindow(location)
     getLocationInWindow(ownLocation)
     val y = (location[1] - ownLocation[1]).toFloat()
-    return PointF((location[0] - ownLocation[0]).toFloat(), if (withTranslation) y else y - view.translationY)
+    out.set((location[0] - ownLocation[0]).toFloat(), if (withTranslation) y else y - view.translationY)
   }
 
   private inline fun Canvas.withAlpha(alpha: Float, width: Int = -1, height: Int = -1, block: Canvas.() -> Unit) {

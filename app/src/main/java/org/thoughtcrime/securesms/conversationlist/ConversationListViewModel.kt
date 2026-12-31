@@ -129,7 +129,7 @@ sealed class ConversationListViewModel(
 
     RxDatabaseObserver
       .conversationList
-      .throttleLatest(500, TimeUnit.MILLISECONDS)
+      .throttleLatest(100, TimeUnit.MILLISECONDS, true)
       .subscribe { controller.onDataInvalidated() }
       .addTo(disposables)
 
@@ -159,6 +159,7 @@ sealed class ConversationListViewModel(
 
     val pinnedCount = RxDatabaseObserver
       .conversationList
+      .throttleLatest(100, TimeUnit.MILLISECONDS, true)
       .map { SignalDatabase.threads.getPinnedConversationListCount(ConversationFilter.OFF) }
       .distinctUntilChanged()
 
@@ -189,9 +190,6 @@ sealed class ConversationListViewModel(
   }
 
   fun onVisible() {
-    if (!coldStart) {
-      AppDependencies.databaseObserver.notifyConversationListListeners()
-    }
     coldStart = false
   }
 
