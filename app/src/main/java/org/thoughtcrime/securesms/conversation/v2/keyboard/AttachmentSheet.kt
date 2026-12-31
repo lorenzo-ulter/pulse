@@ -15,7 +15,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,18 +26,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -54,13 +56,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -68,6 +66,8 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,10 +77,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import org.signal.core.models.media.Media
+import org.signal.core.models.media.MediaFolder
 import org.signal.core.ui.compose.keyboard.KeyboardSheetDragRegion
 import org.signal.core.ui.compose.keyboard.LocalKeyboardSheetController
 import org.signal.core.ui.compose.keyboard.LocalKeyboardSheetExpandProgress
 import org.signal.core.ui.compose.navigationBarsCompat
+import org.signal.core.ui.compose.statusBarsCompat
 import org.signal.core.ui.compose.theme.GlassSans
 import org.signal.core.ui.util.StorageUtil
 import org.signal.glide.compose.GlideImage
@@ -97,13 +99,10 @@ import java.util.concurrent.TimeUnit
 import org.signal.core.ui.R as CoreUiR
 
 private const val MEDIA_COLUMNS = 3
-private val SHEET_CORNER_RADIUS = 28.dp
-private val FLUSH_HANDLE_HEIGHT = 22.dp
-private val EXPANDED_TOOLBAR_HEIGHT = 54.dp
-private val FLOATING_PILL_HEIGHT = 62.dp
-private val GRID_GUTTER = 2.5.dp
-private val GRID_HORIZONTAL_PADDING = 6.dp
-private val OUTER_TOP_TILE_RADIUS = 20.dp
+private val FLUSH_HANDLE_HEIGHT = 20.dp
+private val TOP_PILL_HEIGHT = 48.dp
+private val FLOATING_PILL_HEIGHT = 58.dp
+private val GRID_GUTTER = 2.dp
 
 private data class PillAttachmentOption(
   val button: AttachmentKeyboardButton,
@@ -115,16 +114,21 @@ private data class PillAttachmentOption(
 /**
  * Fork only: Telegram-style frosted glass attachment sheet.
  *
- * Opens flush with a minimal drag handle so photos fill the view immediately; swiping up to full
- * height smoothly reveals the top bar (close, All media, Manage/Clear). All attachment actions live
- * directly on the live-blurred floating frosted glass pill at the bottom.
+ * - Half-open: flush edge-to-edge 3-column photo grid with a minimal top drag pill and a
+ *   live-blurred floating bottom pill showing all attachment options in view without scrolling.
+ * - Swiped up to full screen: photos fill 100% of the screen behind the status bar, the bottom
+ *   pill glides out of the way, and floating frosted glass pills (`[←]` `[Gallery ▾]` `[⋮]`) appear
+ *   at the top with an in-place album/folder switcher.
  */
 @Composable
 fun AttachmentSheet(
   media: List<Media>,
+  folders: List<MediaFolder>,
+  selectedFolder: MediaFolder?,
   hasLoadedMedia: Boolean,
   permissionRevision: Int,
   isPaymentsAvailable: Boolean,
+  onFolderSelected: (MediaFolder?) -> Unit,
   onMediaSelected: (List<Media>) -> Unit,
   onButtonClicked: (AttachmentKeyboardButton) -> Unit,
   onRequestPermissions: () -> Unit,
@@ -141,35 +145,46 @@ fun AttachmentSheet(
   val expandProgressProvider = LocalKeyboardSheetExpandProgress.current
   val backdrop = rememberGlassBackdrop()
   val selectedMedia = remember { mutableStateListOf<Media>() }
-  var showManageOptions by remember { mutableStateOf(false) }
+  var showFolderMenu by remember { mutableStateOf(false) }
+  var showOverflowMenu by remember { mutableStateOf(false) }
 
-  // Smoothly reveals top controls only once the user swipes up past halfway toward full-screen.
-  val toolbarProgress by remember(expandProgressProvider) {
+  // Progress for full-screen top pills (0f half-open -> 1f full-screen).
+  val fullScreenProgress by remember(expandProgressProvider) {
     derivedStateOf {
-      ((expandProgressProvider() - 0.50f) / 0.50f).coerceIn(0f, 1f)
+      ((expandProgressProvider() - 0.55f) / 0.45f).coerceIn(0f, 1f)
     }
   }
-  val isExpandedToolbarVisible = toolbarProgress > 0.02f || selectedMedia.isNotEmpty()
-  val effectiveToolbarProgress by animateFloatAsState(
-    targetValue = if (selectedMedia.isNotEmpty()) 1f else toolbarProgress,
-    animationSpec = tween(140),
-    label = "toolbar_progress"
-  )
+  // Progress for bottom pill hiding as sheet expands toward full-screen.
+  val dockHideProgress by remember(expandProgressProvider) {
+    derivedStateOf {
+      ((expandProgressProvider() - 0.35f) / 0.45f).coerceIn(0f, 1f)
+    }
+  }
+
+  // Dismiss menus if user drags back down to half-sheet.
+  LaunchedEffect(fullScreenProgress < 0.2f) {
+    if (fullScreenProgress < 0.2f) {
+      showFolderMenu = false
+      showOverflowMenu = false
+    }
+  }
 
   val surfaceColor = colorResource(R.color.glass_pane_no_blur)
-  val borderColor = colorResource(R.color.glass_line)
+  val statusBarTop = WindowInsets.statusBarsCompat.asPaddingValues().calculateTopPadding()
   val navBarBottom = WindowInsets.navigationBarsCompat.asPaddingValues().calculateBottomPadding()
   val canReadAny = remember(permissionRevision) { StorageUtil.canReadAnyFromMediaStore() }
   val canOnlyReadSelected = remember(permissionRevision) { StorageUtil.canOnlyReadSelectedMediaStore() }
 
-  val topInset = FLUSH_HANDLE_HEIGHT + (EXPANDED_TOOLBAR_HEIGHT - FLUSH_HANDLE_HEIGHT) * effectiveToolbarProgress
+  // Top grid padding: minimal flush handle at half-open; clears status bar + floating top pills at full screen.
+  val topGridPadding = FLUSH_HANDLE_HEIGHT + (statusBarTop + TOP_PILL_HEIGHT + 14.dp - FLUSH_HANDLE_HEIGHT) * fullScreenProgress
+  val bottomGridPadding = FLOATING_PILL_HEIGHT + navBarBottom + 24.dp
 
   Box(
     modifier = modifier
       .fillMaxSize()
       .glassScene()
   ) {
-    // Backdrop layer: sheet background + flush photo grid so the floating pill live-blurs them cleanly.
+    // Backdrop layer: sheet surface + edge-to-edge scrolling photos so top & bottom glass pills blur them live.
     Box(
       modifier = Modifier
         .fillMaxSize()
@@ -182,9 +197,8 @@ fun AttachmentSheet(
         canReadAny = canReadAny,
         canOnlyReadSelected = canOnlyReadSelected,
         selectedMedia = selectedMedia,
-        topClearance = topInset,
-        bottomClearance = FLOATING_PILL_HEIGHT + navBarBottom + 32.dp,
-        roundTopOuterCorners = effectiveToolbarProgress < 0.5f,
+        topClearance = topGridPadding,
+        bottomClearance = bottomGridPadding,
         onMediaTap = { item ->
           if (selectedMedia.isEmpty()) {
             onMediaSelected(listOf(item))
@@ -200,83 +214,193 @@ fun AttachmentSheet(
       )
     }
 
-    // Top drag region: minimal centered handle when half-open; Telegram-style controls appear on swipe-up.
-    KeyboardSheetDragRegion(
-      modifier = Modifier
-        .align(Alignment.TopCenter)
-        .fillMaxWidth()
-    ) {
-      AttachmentTopChrome(
-        toolbarProgress = effectiveToolbarProgress,
-        showExpandedControls = isExpandedToolbarVisible,
-        selectedCount = selectedMedia.size,
-        surfaceColor = surfaceColor,
-        borderColor = borderColor,
-        showManageChip = canOnlyReadSelected && media.isNotEmpty(),
-        showManageOptions = showManageOptions,
-        onToggleManageOptions = { showManageOptions = !showManageOptions },
-        onSelectMorePhotos = {
-          showManageOptions = false
-          onSelectMorePhotos()
-        },
-        onOpenAppSettings = {
-          showManageOptions = false
-          onOpenAppSettings()
-        },
-        onClearSelection = { selectedMedia.clear() },
-        onAllAlbumsClick = { onButtonClicked(AttachmentKeyboardButton.GALLERY) },
-        onCollapseOrClose = {
-          showManageOptions = false
-          if (selectedMedia.isNotEmpty()) {
-            selectedMedia.clear()
-          } else {
-            sheetController?.collapse()
-          }
-        },
-        modifier = Modifier.fillMaxWidth()
+    // Subtle status bar scrim when expanded to full screen so status bar icons stay crisp over bright photos.
+    if (fullScreenProgress > 0.01f) {
+      Box(
+        modifier = Modifier
+          .align(Alignment.TopCenter)
+          .fillMaxWidth()
+          .height(statusBarTop + 28.dp)
+          .graphicsLayer { alpha = fullScreenProgress }
+          .background(
+            Brush.verticalGradient(
+              0f to Color.Black.copy(alpha = 0.45f),
+              1f to Color.Transparent
+            )
+          )
       )
     }
 
-    // Subtle top contour rim tracing only the rounded top edge of the sheet.
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .drawBehind {
-          val strokePx = 1.dp.toPx()
-          val cornerPx = SHEET_CORNER_RADIUS.toPx()
-          drawRoundRect(
-            brush = Brush.verticalGradient(
-              0f to borderColor,
-              0.06f to borderColor.copy(alpha = 0.2f),
-              0.12f to Color.Transparent
-            ),
-            topLeft = Offset(strokePx / 2f, strokePx / 2f),
-            size = Size(size.width - strokePx, size.height + cornerPx),
-            cornerRadius = CornerRadius(cornerPx, cornerPx),
-            style = Stroke(width = strokePx)
+    // Half-open minimal flush drag handle (fades out cleanly as sheet expands to full screen).
+    if (fullScreenProgress < 0.85f) {
+      KeyboardSheetDragRegion(
+        modifier = Modifier
+          .align(Alignment.TopCenter)
+          .fillMaxWidth()
+          .height(FLUSH_HANDLE_HEIGHT)
+      ) {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = (1f - fullScreenProgress * 1.6f).coerceIn(0f, 1f) }
+        ) {
+          Box(
+            modifier = Modifier
+              .size(width = 36.dp, height = 4.dp)
+              .clip(CircleShape)
+              .background(colorResource(R.color.glass_dim).copy(alpha = 0.35f))
           )
         }
-    )
+      }
+    }
 
-    // Bottom floating frosted glass pill containing ALL attachment options directly + Send button when selecting.
-    AttachmentFloatingDock(
-      isPaymentsAvailable = isPaymentsAvailable,
-      selectedCount = selectedMedia.size,
-      backdrop = backdrop,
-      onButtonClicked = { button ->
-        showManageOptions = false
-        onButtonClicked(button)
-      },
-      onSendSelected = {
-        if (selectedMedia.isNotEmpty()) {
-          onMediaSelected(selectedMedia.toList())
-        }
-      },
+    // Telegram-style floating frosted glass top pills when swiped up to full screen: [←]  [Gallery ▾]  [⋮]
+    if (fullScreenProgress > 0.02f) {
+      KeyboardSheetDragRegion(
+        modifier = Modifier
+          .align(Alignment.TopCenter)
+          .fillMaxWidth()
+          .padding(top = statusBarTop + 8.dp, start = 14.dp, end = 14.dp)
+      ) {
+        FullScreenTopPills(
+          progress = fullScreenProgress,
+          folderTitle = selectedFolder?.title ?: stringResource(R.string.AttachmentKeyboard_gallery),
+          selectedCount = selectedMedia.size,
+          backdrop = backdrop,
+          onBackClick = {
+            showFolderMenu = false
+            showOverflowMenu = false
+            if (selectedMedia.isNotEmpty()) {
+              selectedMedia.clear()
+            } else {
+              sheetController?.collapse()
+            }
+          },
+          onFolderPillClick = {
+            showOverflowMenu = false
+            showFolderMenu = !showFolderMenu
+          },
+          onOverflowClick = {
+            showFolderMenu = false
+            if (selectedMedia.isNotEmpty()) {
+              selectedMedia.clear()
+            } else {
+              showOverflowMenu = !showOverflowMenu
+            }
+          }
+        )
+      }
+    }
+
+    // Tap-outside dismiss scrim for open top dropdowns.
+    if (showFolderMenu || showOverflowMenu) {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null
+          ) {
+            showFolderMenu = false
+            showOverflowMenu = false
+          }
+      )
+    }
+
+    // In-place frosted glass Folder Picker dropdown below the center [Gallery ▾] pill.
+    AnimatedVisibility(
+      visible = showFolderMenu && fullScreenProgress > 0.5f,
+      enter = fadeIn(tween(130)) + scaleIn(tween(150), initialScale = 0.92f, transformOrigin = TransformOrigin(0.5f, 0f)),
+      exit = fadeOut(tween(100)) + scaleOut(tween(110), targetScale = 0.95f, transformOrigin = TransformOrigin(0.5f, 0f)),
       modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .fillMaxWidth()
-        .padding(start = 14.dp, end = 14.dp, bottom = navBarBottom + 14.dp)
-    )
+        .align(Alignment.TopCenter)
+        .padding(top = statusBarTop + TOP_PILL_HEIGHT + 16.dp, start = 24.dp, end = 24.dp)
+    ) {
+      FolderPickerMenu(
+        folders = folders,
+        selectedBucketId = selectedFolder?.bucketId ?: Media.ALL_MEDIA_BUCKET_ID,
+        backdrop = backdrop,
+        onSelect = { folder ->
+          showFolderMenu = false
+          onFolderSelected(folder)
+        }
+      )
+    }
+
+    // Frosted glass overflow menu below the right [⋮] pill.
+    AnimatedVisibility(
+      visible = showOverflowMenu && fullScreenProgress > 0.5f,
+      enter = fadeIn(tween(130)) + scaleIn(tween(150), initialScale = 0.92f, transformOrigin = TransformOrigin(1f, 0f)),
+      exit = fadeOut(tween(100)) + scaleOut(tween(110), targetScale = 0.95f, transformOrigin = TransformOrigin(1f, 0f)),
+      modifier = Modifier
+        .align(Alignment.TopEnd)
+        .padding(top = statusBarTop + TOP_PILL_HEIGHT + 16.dp, end = 14.dp)
+    ) {
+      OverflowOptionsMenu(
+        canOnlyReadSelected = canOnlyReadSelected,
+        backdrop = backdrop,
+        onOpenFullGallery = {
+          showOverflowMenu = false
+          onButtonClicked(AttachmentKeyboardButton.GALLERY)
+        },
+        onSelectMorePhotos = {
+          showOverflowMenu = false
+          onSelectMorePhotos()
+        },
+        onOpenAppSettings = {
+          showOverflowMenu = false
+          onOpenAppSettings()
+        }
+      )
+    }
+
+    // Bottom floating frosted glass pill (ALL options in view, ZERO scrolling, dead-center vertically).
+    // Glides smoothly down out of the way when expanded to full screen (just like Telegram).
+    if (dockHideProgress < 0.99f) {
+      AttachmentFloatingDock(
+        isPaymentsAvailable = isPaymentsAvailable,
+        selectedCount = selectedMedia.size,
+        backdrop = backdrop,
+        onButtonClicked = { button ->
+          showFolderMenu = false
+          showOverflowMenu = false
+          onButtonClicked(button)
+        },
+        onSendSelected = {
+          if (selectedMedia.isNotEmpty()) {
+            onMediaSelected(selectedMedia.toList())
+          }
+        },
+        modifier = Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .padding(start = 10.dp, end = 10.dp, bottom = navBarBottom + 12.dp)
+          .graphicsLayer {
+            alpha = 1f - dockHideProgress
+            translationY = dockHideProgress * 84.dp.toPx()
+          }
+      )
+    }
+
+    // When expanded to full screen AND photos are multi-selected, float the solid Send button at bottom-end.
+    AnimatedVisibility(
+      visible = dockHideProgress >= 0.99f && selectedMedia.isNotEmpty(),
+      enter = scaleIn(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)) + fadeIn(tween(140)),
+      exit = scaleOut(tween(120)) + fadeOut(tween(120)),
+      modifier = Modifier
+        .align(Alignment.BottomEnd)
+        .padding(end = 16.dp, bottom = navBarBottom + 16.dp)
+    ) {
+      SendSelectedCircleButton(
+        selectedCount = selectedMedia.size,
+        onClick = {
+          if (selectedMedia.isNotEmpty()) {
+            onMediaSelected(selectedMedia.toList())
+          }
+        }
+      )
+    }
   }
 }
 
@@ -290,188 +414,264 @@ private fun toggleSelection(selectedMedia: MutableList<Media>, item: Media) {
 }
 
 @Composable
-private fun AttachmentTopChrome(
-  toolbarProgress: Float,
-  showExpandedControls: Boolean,
+private fun FullScreenTopPills(
+  progress: Float,
+  folderTitle: String,
   selectedCount: Int,
-  surfaceColor: Color,
-  borderColor: Color,
-  showManageChip: Boolean,
-  showManageOptions: Boolean,
-  onToggleManageOptions: () -> Unit,
-  onSelectMorePhotos: () -> Unit,
-  onOpenAppSettings: () -> Unit,
-  onClearSelection: () -> Unit,
-  onAllAlbumsClick: () -> Unit,
-  onCollapseOrClose: () -> Unit,
-  modifier: Modifier = Modifier
+  backdrop: GlassBackdrop,
+  onBackClick: () -> Unit,
+  onFolderPillClick: () -> Unit,
+  onOverflowClick: () -> Unit
 ) {
   val ink = colorResource(R.color.glass_ink)
-  val dim = colorResource(R.color.glass_dim)
-  val chipColor = colorResource(R.color.glass_chip)
 
-  Box(modifier = modifier) {
-    // Minimal drag handle visible when half-open, fading cleanly out as the expanded toolbar glides in.
+  Box(
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(TOP_PILL_HEIGHT)
+      .graphicsLayer {
+        alpha = progress
+        translationY = (1f - progress) * (-16.dp.toPx())
+      }
+  ) {
+    // Left floating frosted back button
     Box(
       contentAlignment = Alignment.Center,
       modifier = Modifier
-        .fillMaxWidth()
-        .height(FLUSH_HANDLE_HEIGHT)
-        .graphicsLayer { alpha = (1f - toolbarProgress * 1.6f).coerceIn(0f, 1f) }
+        .align(Alignment.CenterStart)
+        .size(TOP_PILL_HEIGHT)
+        .glassPane(CircleShape, backdrop)
+        .clickable(role = Role.Button, onClick = onBackClick)
     ) {
-      Box(
-        modifier = Modifier
-          .size(width = 36.dp, height = 4.dp)
-          .clip(CircleShape)
-          .background(dim.copy(alpha = 0.35f))
+      Icon(
+        imageVector = ImageVector.vectorResource(R.drawable.glass_back_24),
+        contentDescription = null,
+        tint = ink,
+        modifier = Modifier.size(22.dp)
       )
     }
 
-    // Telegram-style expanded top bar: appears smoothly only when swiped up (or when multi-selecting).
-    if (showExpandedControls && toolbarProgress > 0.01f) {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .graphicsLayer {
-            alpha = toolbarProgress
-            translationY = (1f - toolbarProgress) * (-12.dp.toPx())
-          }
-          .background(surfaceColor.copy(alpha = 0.96f))
-      ) {
+    // Center floating frosted folder switcher pill ("Gallery ▾" or selected folder name)
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.Center,
+      modifier = Modifier
+        .align(Alignment.Center)
+        .height(TOP_PILL_HEIGHT)
+        .widthIn(min = 128.dp, max = 216.dp)
+        .glassPane(CircleShape, backdrop)
+        .clickable(
+          enabled = selectedCount == 0,
+          role = Role.DropdownList,
+          onClick = onFolderPillClick
+        )
+        .padding(start = 20.dp, end = if (selectedCount == 0) 14.dp else 20.dp)
+    ) {
+      Text(
+        text = if (selectedCount > 0) "$selectedCount" else folderTitle,
+        color = ink,
+        style = TextStyle(
+          fontFamily = GlassSans,
+          fontWeight = FontWeight.SemiBold,
+          fontSize = 16.sp,
+          lineHeight = 18.sp,
+          platformStyle = PlatformTextStyle(includeFontPadding = false)
+        ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+      if (selectedCount == 0) {
+        Spacer(modifier = Modifier.width(4.dp))
+        Icon(
+          imageVector = ImageVector.vectorResource(R.drawable.symbol_chevron_down_24),
+          contentDescription = null,
+          tint = ink,
+          modifier = Modifier.size(18.dp)
+        )
+      }
+    }
+
+    // Right floating frosted overflow / clear button
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier
+        .align(Alignment.CenterEnd)
+        .size(TOP_PILL_HEIGHT)
+        .glassPane(CircleShape, backdrop)
+        .clickable(role = Role.Button, onClick = onOverflowClick)
+    ) {
+      Icon(
+        imageVector = ImageVector.vectorResource(
+          if (selectedCount > 0) CoreUiR.drawable.symbol_x_24 else CoreUiR.drawable.symbol_more_vertical_24
+        ),
+        contentDescription = null,
+        tint = ink,
+        modifier = Modifier.size(21.dp)
+      )
+    }
+  }
+}
+
+@Composable
+private fun FolderPickerMenu(
+  folders: List<MediaFolder>,
+  selectedBucketId: String,
+  backdrop: GlassBackdrop,
+  onSelect: (MediaFolder?) -> Unit
+) {
+  val ink = colorResource(R.color.glass_ink)
+  val dim = colorResource(R.color.glass_dim)
+  val selectedBg = colorResource(R.color.glass_selected)
+  val placeholderBg = colorResource(R.color.glass_chip)
+  val shape = RoundedCornerShape(22.dp)
+
+  Box(
+    modifier = Modifier
+      .widthIn(min = 230.dp, max = 290.dp)
+      .heightIn(max = 360.dp)
+      .glassPane(shape, backdrop)
+      .padding(vertical = 8.dp)
+  ) {
+    LazyColumn(modifier = Modifier.fillMaxWidth()) {
+      items(items = folders, key = { it.bucketId }) { folder ->
+        val isSelected = folder.bucketId == selectedBucketId
         Row(
           verticalAlignment = Alignment.CenterVertically,
           modifier = Modifier
             .fillMaxWidth()
-            .height(EXPANDED_TOOLBAR_HEIGHT)
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isSelected) selectedBg else Color.Transparent)
+            .clickable(role = Role.Button) {
+              onSelect(if (folder.bucketId == Media.ALL_MEDIA_BUCKET_ID) null else folder)
+            }
+            .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
           Box(
-            contentAlignment = Alignment.Center,
             modifier = Modifier
-              .size(40.dp)
-              .clip(CircleShape)
-              .clickable(role = Role.Button, onClick = onCollapseOrClose)
+              .size(38.dp)
+              .clip(RoundedCornerShape(10.dp))
+              .background(placeholderBg)
           ) {
+            GlideImage(
+              model = folder.thumbnailUri,
+              imageSize = DpSize(38.dp, 38.dp),
+              scaleType = GlideImageScaleType.CENTER_CROP,
+              contentScale = ContentScale.Crop,
+              diskCacheStrategy = DiskCacheStrategy.RESOURCE,
+              fadeIn = false,
+              modifier = Modifier.fillMaxSize()
+            )
+          }
+
+          Spacer(modifier = Modifier.width(12.dp))
+
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = folder.title,
+              color = ink,
+              style = TextStyle(
+                fontFamily = GlassSans,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                fontSize = 15.sp,
+                lineHeight = 18.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+              ),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+              text = "${folder.itemCount}",
+              color = dim,
+              style = TextStyle(
+                fontFamily = GlassSans,
+                fontWeight = FontWeight.Normal,
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+              ),
+              maxLines = 1
+            )
+          }
+
+          if (isSelected) {
             Icon(
-              imageVector = ImageVector.vectorResource(CoreUiR.drawable.symbol_x_24),
+              imageVector = ImageVector.vectorResource(R.drawable.symbol_check_compact_bold_16),
               contentDescription = null,
               tint = ink,
-              modifier = Modifier.size(20.dp)
-            )
-          }
-
-          if (selectedCount > 0) {
-            Text(
-              text = "$selectedCount",
-              color = ink,
-              fontFamily = GlassSans,
-              fontWeight = FontWeight.SemiBold,
-              fontSize = 17.sp,
-              maxLines = 1,
-              modifier = Modifier.padding(start = 6.dp)
-            )
-          } else {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-              modifier = Modifier
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onAllAlbumsClick)
-                .padding(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-              Text(
-                text = stringResource(R.string.MediaRepository_all_media),
-                color = ink,
-                fontFamily = GlassSans,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-              Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.symbol_chevron_down_24),
-                contentDescription = null,
-                tint = dim,
-                modifier = Modifier.size(18.dp)
-              )
-            }
-          }
-
-          Spacer(modifier = Modifier.weight(1f))
-
-          if (selectedCount > 0) {
-            HeaderChip(
-              label = stringResource(R.string.SearchFilterBottomSheet__clear),
-              background = chipColor,
-              textColor = ink,
-              onClick = onClearSelection
-            )
-          } else if (showManageChip) {
-            HeaderChip(
-              label = stringResource(R.string.AttachmentKeyboard_manage),
-              background = chipColor,
-              textColor = ink,
-              onClick = onToggleManageOptions
+              modifier = Modifier.size(16.dp)
             )
           }
         }
-
-        AnimatedVisibility(visible = showManageOptions && showManageChip && selectedCount == 0) {
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-          ) {
-            HeaderChip(
-              label = stringResource(R.string.AttachmentKeyboard_select_more_photos),
-              background = chipColor,
-              textColor = ink,
-              onClick = onSelectMorePhotos
-            )
-            HeaderChip(
-              label = stringResource(R.string.AttachmentKeyboard_go_to_settings),
-              background = chipColor,
-              textColor = ink,
-              onClick = onOpenAppSettings
-            )
-          }
-        }
-
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(0.5.dp)
-            .background(borderColor)
-        )
       }
     }
   }
 }
 
 @Composable
-private fun HeaderChip(
+private fun OverflowOptionsMenu(
+  canOnlyReadSelected: Boolean,
+  backdrop: GlassBackdrop,
+  onOpenFullGallery: () -> Unit,
+  onSelectMorePhotos: () -> Unit,
+  onOpenAppSettings: () -> Unit
+) {
+  val ink = colorResource(R.color.glass_ink)
+  val shape = RoundedCornerShape(20.dp)
+
+  Column(
+    modifier = Modifier
+      .widthIn(min = 190.dp, max = 240.dp)
+      .glassPane(shape, backdrop)
+      .padding(vertical = 6.dp)
+  ) {
+    OverflowMenuItem(
+      label = stringResource(R.string.MediaRepository_all_media),
+      ink = ink,
+      onClick = onOpenFullGallery
+    )
+    if (canOnlyReadSelected) {
+      OverflowMenuItem(
+        label = stringResource(R.string.AttachmentKeyboard_select_more_photos),
+        ink = ink,
+        onClick = onSelectMorePhotos
+      )
+      OverflowMenuItem(
+        label = stringResource(R.string.AttachmentKeyboard_go_to_settings),
+        ink = ink,
+        onClick = onOpenAppSettings
+      )
+    }
+  }
+}
+
+@Composable
+private fun OverflowMenuItem(
   label: String,
-  background: Color,
-  textColor: Color,
+  ink: Color,
   onClick: () -> Unit
 ) {
   Box(
-    contentAlignment = Alignment.Center,
     modifier = Modifier
-      .padding(end = 6.dp)
-      .clip(CircleShape)
-      .background(background)
+      .fillMaxWidth()
+      .padding(horizontal = 6.dp, vertical = 2.dp)
+      .clip(RoundedCornerShape(12.dp))
       .clickable(role = Role.Button, onClick = onClick)
-      .padding(horizontal = 12.dp, vertical = 6.dp)
+      .padding(horizontal = 14.dp, vertical = 12.dp)
   ) {
     Text(
       text = label,
-      color = textColor,
-      fontFamily = GlassSans,
-      fontWeight = FontWeight.Medium,
-      fontSize = 13.sp,
-      maxLines = 1
+      color = ink,
+      style = TextStyle(
+        fontFamily = GlassSans,
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        lineHeight = 18.sp,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+      ),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis
     )
   }
 }
@@ -485,7 +685,6 @@ private fun GalleryContent(
   selectedMedia: List<Media>,
   topClearance: Dp,
   bottomClearance: Dp,
-  roundTopOuterCorners: Boolean,
   onMediaTap: (Media) -> Unit,
   onMediaToggleSelect: (Media) -> Unit,
   onRequestPermissions: () -> Unit,
@@ -514,7 +713,7 @@ private fun GalleryContent(
 
     else -> {
       BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val tileDp = ((maxWidth - GRID_HORIZONTAL_PADDING * 2 - GRID_GUTTER * (MEDIA_COLUMNS - 1)) / MEDIA_COLUMNS)
+        val tileDp = ((maxWidth - GRID_GUTTER * (MEDIA_COLUMNS - 1)) / MEDIA_COLUMNS)
           .coerceAtLeast(96.dp)
         val tileImageSize = remember(tileDp) { DpSize(tileDp, tileDp) }
         val placeholderColor = colorResource(R.color.glass_chip)
@@ -524,8 +723,6 @@ private fun GalleryContent(
         LazyVerticalGrid(
           columns = GridCells.Fixed(MEDIA_COLUMNS),
           contentPadding = PaddingValues(
-            start = GRID_HORIZONTAL_PADDING,
-            end = GRID_HORIZONTAL_PADDING,
             top = topClearance,
             bottom = bottomClearance
           ),
@@ -533,21 +730,16 @@ private fun GalleryContent(
           verticalArrangement = Arrangement.spacedBy(GRID_GUTTER),
           modifier = Modifier.fillMaxSize()
         ) {
-          itemsIndexed(
+          items(
             items = media,
-            key = { _, item -> item.uri },
-            contentType = { _, _ -> "media_tile" }
-          ) { index, item ->
+            key = { it.uri },
+            contentType = { "media_tile" }
+          ) { item ->
             val selectionIndex = selectedMedia.indexOfFirst { it.uri == item.uri }
-            val topStartCorner = if (roundTopOuterCorners && index == 0) OUTER_TOP_TILE_RADIUS else 5.dp
-            val topEndCorner = if (roundTopOuterCorners && index == MEDIA_COLUMNS - 1) OUTER_TOP_TILE_RADIUS else 5.dp
-
             MediaGridTile(
               media = item,
               imageSize = tileImageSize,
               selectionIndex = selectionIndex,
-              topStartCorner = topStartCorner,
-              topEndCorner = topEndCorner,
               placeholderColor = placeholderColor,
               accentColor = accentColor,
               onAccentColor = onAccentColor,
@@ -566,8 +758,6 @@ private fun MediaGridTile(
   media: Media,
   imageSize: DpSize,
   selectionIndex: Int,
-  topStartCorner: Dp,
-  topEndCorner: Dp,
   placeholderColor: Color,
   accentColor: Color,
   onAccentColor: Color,
@@ -576,26 +766,11 @@ private fun MediaGridTile(
 ) {
   val isSelected = selectionIndex >= 0
   val scale by animateFloatAsState(
-    targetValue = if (isSelected) 0.90f else 1f,
+    targetValue = if (isSelected) 0.88f else 1f,
     animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
     label = "tile_scale"
   )
-  val animatedTopStart by animateDpAsState(if (isSelected) 12.dp else topStartCorner, tween(140), label = "ts")
-  val animatedTopEnd by animateDpAsState(if (isSelected) 12.dp else topEndCorner, tween(140), label = "te")
-  val animatedBottom by animateDpAsState(if (isSelected) 12.dp else 5.dp, tween(140), label = "b")
-
-  val outerShape = RoundedCornerShape(
-    topStart = topStartCorner,
-    topEnd = topEndCorner,
-    bottomStart = 5.dp,
-    bottomEnd = 5.dp
-  )
-  val innerShape = RoundedCornerShape(
-    topStart = animatedTopStart,
-    topEnd = animatedTopEnd,
-    bottomStart = animatedBottom,
-    bottomEnd = animatedBottom
-  )
+  val cornerRadius by animateDpAsState(if (isSelected) 10.dp else 0.dp, tween(140), label = "tile_r")
 
   val isVideo = remember(media.contentType) { MediaUtil.isVideoType(media.contentType) }
   val formattedDuration = remember(media.duration) {
@@ -606,7 +781,6 @@ private fun MediaGridTile(
     modifier = Modifier
       .fillMaxWidth()
       .aspectRatio(1f)
-      .clip(outerShape)
       .background(placeholderColor)
       .clickable(role = Role.Button, onClick = onTap)
   ) {
@@ -617,7 +791,7 @@ private fun MediaGridTile(
           scaleX = scale
           scaleY = scale
         }
-        .clip(innerShape)
+        .clip(RoundedCornerShape(cornerRadius))
     ) {
       GlideImage(
         model = media.uri,
@@ -630,20 +804,32 @@ private fun MediaGridTile(
       )
 
       if (formattedDuration != null) {
-        Box(
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(3.dp),
           modifier = Modifier
-            .align(Alignment.BottomEnd)
+            .align(Alignment.BottomStart)
             .padding(6.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.62f))
-            .padding(horizontal = 7.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color.Black.copy(alpha = 0.58f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
+          Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.triangle_right),
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(8.dp)
+          )
           Text(
             text = formattedDuration,
             color = Color.White,
-            fontFamily = GlassSans,
-            fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
+            style = TextStyle(
+              fontFamily = GlassSans,
+              fontWeight = FontWeight.Medium,
+              fontSize = 11.sp,
+              lineHeight = 13.sp,
+              platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
             maxLines = 1
           )
         }
@@ -651,18 +837,18 @@ private fun MediaGridTile(
         Box(
           contentAlignment = Alignment.Center,
           modifier = Modifier
-            .align(Alignment.BottomEnd)
+            .align(Alignment.BottomStart)
             .padding(6.dp)
-            .size(22.dp)
+            .size(20.dp)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.62f))
+            .background(Color.Black.copy(alpha = 0.58f))
         ) {
           Icon(
             imageVector = ImageVector.vectorResource(R.drawable.triangle_right),
             contentDescription = null,
             tint = Color.White,
             modifier = Modifier
-              .size(10.dp)
+              .size(9.dp)
               .offset(x = 1.dp)
           )
         }
@@ -691,7 +877,7 @@ private fun MediaGridTile(
           .background(if (isSelected) accentColor else Color.Black.copy(alpha = 0.22f))
           .border(
             width = 1.5.dp,
-            color = if (isSelected) accentColor else Color.White.copy(alpha = 0.78f),
+            color = if (isSelected) accentColor else Color.White.copy(alpha = 0.80f),
             shape = CircleShape
           )
       ) {
@@ -699,9 +885,13 @@ private fun MediaGridTile(
           Text(
             text = "${selectionIndex + 1}",
             color = onAccentColor,
-            fontFamily = GlassSans,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 10.sp,
+            style = TextStyle(
+              fontFamily = GlassSans,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 10.sp,
+              lineHeight = 11.sp,
+              platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
             maxLines = 1
           )
         }
@@ -782,30 +972,26 @@ private fun AttachmentFloatingDock(
     }
   }
 
-  val scrollState = rememberScrollState()
-
   Row(
-    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     verticalAlignment = Alignment.CenterVertically,
     modifier = modifier
   ) {
     Row(
-      horizontalArrangement = Arrangement.spacedBy(2.dp),
       verticalAlignment = Alignment.CenterVertically,
       modifier = Modifier
-        .weight(1f, fill = false)
+        .weight(1f)
         .height(FLOATING_PILL_HEIGHT)
         .glassPane(CircleShape, backdrop)
-        .padding(5.dp)
-        .clip(CircleShape)
-        .horizontalScroll(scrollState)
+        .padding(4.dp)
     ) {
       options.forEach { option ->
         FloatingPillOption(
           iconRes = option.iconRes,
           label = stringResource(option.labelRes),
           selected = option.isSelected,
-          onClick = { onButtonClicked(option.button) }
+          onClick = { onButtonClicked(option.button) },
+          modifier = Modifier.weight(1f)
         )
       }
     }
@@ -815,34 +1001,50 @@ private fun AttachmentFloatingDock(
       enter = scaleIn(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)) + fadeIn(tween(140)),
       exit = scaleOut(tween(120)) + fadeOut(tween(120))
     ) {
-      Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-          .size(FLOATING_PILL_HEIGHT)
-          .clip(CircleShape)
-          .background(colorResource(R.color.glass_solid))
-          .clickable(role = Role.Button, onClick = onSendSelected)
-      ) {
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.Center
-        ) {
-          Icon(
-            imageVector = ImageVector.vectorResource(R.drawable.glass_send_24),
-            contentDescription = stringResource(R.string.AttachmentKeyboard_gallery),
-            tint = colorResource(R.color.glass_on_solid),
-            modifier = Modifier.size(22.dp)
-          )
-          Text(
-            text = "$selectedCount",
-            color = colorResource(R.color.glass_on_solid),
-            fontFamily = GlassSans,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 11.sp,
-            maxLines = 1
-          )
-        }
-      }
+      SendSelectedCircleButton(
+        selectedCount = selectedCount,
+        onClick = onSendSelected
+      )
+    }
+  }
+}
+
+@Composable
+private fun SendSelectedCircleButton(
+  selectedCount: Int,
+  onClick: () -> Unit
+) {
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier = Modifier
+      .size(FLOATING_PILL_HEIGHT)
+      .clip(CircleShape)
+      .background(colorResource(R.color.glass_solid))
+      .clickable(role = Role.Button, onClick = onClick)
+  ) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center
+    ) {
+      Icon(
+        imageVector = ImageVector.vectorResource(R.drawable.glass_send_24),
+        contentDescription = stringResource(R.string.AttachmentKeyboard_gallery),
+        tint = colorResource(R.color.glass_on_solid),
+        modifier = Modifier.size(20.dp)
+      )
+      Spacer(modifier = Modifier.height(2.dp))
+      Text(
+        text = "$selectedCount",
+        color = colorResource(R.color.glass_on_solid),
+        style = TextStyle(
+          fontFamily = GlassSans,
+          fontWeight = FontWeight.SemiBold,
+          fontSize = 10.sp,
+          lineHeight = 11.sp,
+          platformStyle = PlatformTextStyle(includeFontPadding = false)
+        ),
+        maxLines = 1
+      )
     }
   }
 }
@@ -852,7 +1054,8 @@ private fun FloatingPillOption(
   @DrawableRes iconRes: Int,
   label: String,
   selected: Boolean,
-  onClick: () -> Unit
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier
 ) {
   val background = if (selected) colorResource(R.color.glass_selected) else Color.Transparent
   val tint = colorResource(if (selected) R.color.glass_ink else R.color.glass_dim)
@@ -860,29 +1063,33 @@ private fun FloatingPillOption(
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
-    modifier = Modifier
+    modifier = modifier
       .fillMaxHeight()
-      .defaultMinSize(minWidth = 72.dp)
       .clip(CircleShape)
       .background(background)
       .clickable(role = Role.Button, onClick = onClick)
-      .padding(horizontal = 10.dp)
+      .padding(horizontal = 2.dp)
   ) {
     Icon(
       imageVector = ImageVector.vectorResource(iconRes),
       contentDescription = label,
       tint = tint,
-      modifier = Modifier.size(21.dp)
+      modifier = Modifier.size(19.dp)
     )
-    Spacer(modifier = Modifier.height(2.dp))
+    Spacer(modifier = Modifier.height(3.dp))
     Text(
       text = label,
       color = tint,
-      fontFamily = GlassSans,
-      fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-      fontSize = 11.sp,
+      style = TextStyle(
+        fontFamily = GlassSans,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        fontSize = 10.sp,
+        lineHeight = 11.sp,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+      ),
       maxLines = 1,
-      softWrap = false
+      softWrap = false,
+      overflow = TextOverflow.Clip
     )
   }
 }

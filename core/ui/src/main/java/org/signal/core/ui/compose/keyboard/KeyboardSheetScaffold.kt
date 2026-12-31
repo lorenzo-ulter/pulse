@@ -137,8 +137,7 @@ private const val EXPANDED_HEIGHT_MULTIPLIER = 2f
 
 /** Initial half-sheet height fraction for overlay bottom sheets (Telegram-style attachment picker). */
 private const val OVERLAY_SHEET_INITIAL_FRACTION = 0.58f
-private val OVERLAY_SHEET_TOP_CLEARANCE = 12.dp
-private val OVERLAY_SHEET_CORNER_RADIUS = 28.dp
+private val OVERLAY_SHEET_CORNER_RADIUS = 26.dp
 private const val OVERLAY_SHEET_SCRIM_ALPHA = 0.44f
 
 /**
@@ -347,10 +346,9 @@ fun KeyboardSheetScaffold(
   var scaffoldHeightPx by remember { mutableIntStateOf(0) }
   val layoutHeightPx = if (scaffoldHeightPx > 0) scaffoldHeightPx else windowHeightPx
   val statusBarTopPx = WindowInsets.statusBars.getTop(density)
-  val overlayTopClearancePx = with(density) { OVERLAY_SHEET_TOP_CLEARANCE.roundToPx() }
   val minimumContentPx = with(density) { keyboardHeight.minimumContentVisible.roundToPx() }
   val windowLimitPx = (layoutHeightPx - statusBarTopPx - minimumContentPx).coerceAtLeast(heightPx)
-  val overlayMaxHeightPx = (layoutHeightPx - statusBarTopPx - overlayTopClearancePx).coerceAtLeast(heightPx)
+  val overlayMaxHeightPx = layoutHeightPx.coerceAtLeast(heightPx)
   val partialHeightPx = if (isOverlay && layoutHeightPx > 0) {
     (layoutHeightPx * OVERLAY_SHEET_INITIAL_FRACTION).roundToInt().coerceIn(heightPx, overlayMaxHeightPx)
   } else {
@@ -697,11 +695,21 @@ fun KeyboardSheetScaffold(
           val offset = sheetState.offset
           IntOffset(0, if (offset.isNaN()) layoutHeightPx else offset.roundToInt())
         }
-        .clip(sheetShape)
         // Taken here so a touch on the sheet never falls through to [content] behind it.
         .pointerInput(Unit) {}
         // Off the bottom by whatever is actually on screen, which an expanded sheet outgrows.
-        .graphicsLayer { translationY = backProgress.value * visibleSheetHeightPx() }
+        // For overlay sheets, top corners flatten smoothly to 0dp as the sheet reaches full screen.
+        .graphicsLayer {
+          translationY = backProgress.value * visibleSheetHeightPx()
+          shape = if (isOverlay) {
+            val flatten = ((expandProgress() - 0.75f) / 0.25f).coerceIn(0f, 1f)
+            val radius = OVERLAY_SHEET_CORNER_RADIUS * (1f - flatten)
+            if (radius > 0.dp) RoundedCornerShape(topStart = radius, topEnd = radius) else RectangleShape
+          } else {
+            sheetShape
+          }
+          clip = true
+        }
         .background(containerColor)
     ) {
       val overlay = registry.overlayFor(visibleKey)

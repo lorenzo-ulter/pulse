@@ -79,20 +79,39 @@ public class MediaRepository {
   }
 
   /**
-   * Retrieves up to [limit] recent media items (images and videos), avoiding full-gallery MediaStore scans.
+   * Retrieves up to [limit] recent media items (images and videos) in [bucketId], avoiding full-gallery scans.
    */
-  public Single<List<Media>> getRecentMedia(int limit) {
+  public Single<List<Media>> getRecentMedia(@NonNull String bucketId, int limit) {
     return Single.<List<Media>>fromCallable(() -> {
                    if (!StorageUtil.canReadAnyFromMediaStore()) {
                      Log.w(TAG, "No storage permissions!", new Throwable());
                      return Collections.emptyList();
                    }
 
-                   List<Media> combined = getMediaInBucket(AppDependencies.getApplication(), Media.ALL_MEDIA_BUCKET_ID, limit);
+                   List<Media> combined = getMediaInBucket(AppDependencies.getApplication(), bucketId, limit);
                    return combined.size() > limit ? new ArrayList<>(combined.subList(0, limit)) : combined;
                  })
                  .onErrorReturn(t -> {
-                   Log.w(TAG, "Unable to get recent media", t);
+                   Log.w(TAG, "Unable to get media for bucket " + bucketId, t);
+                   return Collections.emptyList();
+                 })
+                 .subscribeOn(Schedulers.io());
+  }
+
+  /**
+   * Retrieves up to [limit] recent media items (images and videos), avoiding full-gallery MediaStore scans.
+   */
+  public Single<List<Media>> getRecentMedia(int limit) {
+    return getRecentMedia(Media.ALL_MEDIA_BUCKET_ID, limit);
+  }
+
+  /**
+   * Retrieves media folders reactively on an IO thread.
+   */
+  public Single<List<MediaFolder>> getFoldersRx() {
+    return Single.<List<MediaFolder>>fromCallable(() -> getFoldersSync(AppDependencies.getApplication()))
+                 .onErrorReturn(t -> {
+                   Log.w(TAG, "Unable to get media folders", t);
                    return Collections.emptyList();
                  })
                  .subscribeOn(Schedulers.io());

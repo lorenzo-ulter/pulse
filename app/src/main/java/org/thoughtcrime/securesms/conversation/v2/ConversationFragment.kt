@@ -1040,13 +1040,18 @@ class ConversationFragment :
             stickerConfirmation = stickerConfirmation,
             attachmentSheetContent = {
               val media by attachmentKeyboardViewModel.recentMedia.collectAsStateWithLifecycle()
+              val folders by attachmentKeyboardViewModel.folders.collectAsStateWithLifecycle()
+              val selectedFolder by attachmentKeyboardViewModel.selectedFolder.collectAsStateWithLifecycle()
               val hasLoadedMedia by attachmentKeyboardViewModel.hasLoadedMedia.collectAsStateWithLifecycle()
               val permissionRevision by attachmentKeyboardViewModel.permissionRevision.collectAsStateWithLifecycle()
               AttachmentSheet(
                 media = media,
+                folders = folders,
+                selectedFolder = selectedFolder,
                 hasLoadedMedia = hasLoadedMedia,
                 permissionRevision = permissionRevision,
                 isPaymentsAvailable = isPaymentsAvailable,
+                onFolderSelected = attachmentKeyboardViewModel::selectFolder,
                 onMediaSelected = ::onAttachmentMediaSelected,
                 onButtonClicked = ::onAttachmentButtonClicked,
                 onRequestPermissions = ::onAttachmentPermissionsRequested,

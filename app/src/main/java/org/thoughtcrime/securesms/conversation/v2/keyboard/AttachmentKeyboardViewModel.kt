@@ -16,17 +16,24 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.signal.core.models.media.Media
+import org.signal.core.models.media.MediaFolder
 import org.thoughtcrime.securesms.mediasend.MediaRepository
 
 class AttachmentKeyboardViewModel(
   private val mediaRepository: MediaRepository = MediaRepository()
 ) : ViewModel() {
 
-  private val refreshRecentMedia = BehaviorSubject.createDefault(Unit)
+  private val refreshRecentMedia = BehaviorSubject.createDefault(Media.ALL_MEDIA_BUCKET_ID)
   private val disposables = CompositeDisposable()
 
   private val _recentMedia = MutableStateFlow<List<Media>>(emptyList())
   val recentMedia: StateFlow<List<Media>> = _recentMedia.asStateFlow()
+
+  private val _folders = MutableStateFlow<List<MediaFolder>>(emptyList())
+  val folders: StateFlow<List<MediaFolder>> = _folders.asStateFlow()
+
+  private val _selectedFolder = MutableStateFlow<MediaFolder?>(null)
+  val selectedFolder: StateFlow<MediaFolder?> = _selectedFolder.asStateFlow()
 
   private val _hasLoadedMedia = MutableStateFlow(false)
   val hasLoadedMedia: StateFlow<Boolean> = _hasLoadedMedia.asStateFlow()
@@ -38,8 +45,8 @@ class AttachmentKeyboardViewModel(
 
   fun getRecentMedia(): Observable<MutableList<Media>> {
     return refreshRecentMedia
-      .flatMapSingle {
-        mediaRepository.getRecentMedia(RECENT_MEDIA_LIMIT)
+      .switchMapSingle { bucketId ->
+        mediaRepository.getRecentMedia(bucketId, RECENT_MEDIA_LIMIT)
       }
       .observeOn(AndroidSchedulers.mainThread())
   }
@@ -56,14 +63,30 @@ class AttachmentKeyboardViewModel(
           _hasLoadedMedia.value = true
         }
       )
+      loadFolders()
     } else {
       refreshRecentMedia()
     }
   }
 
+  fun selectFolder(folder: MediaFolder?) {
+    _selectedFolder.value = folder
+    refreshRecentMedia.onNext(folder?.bucketId ?: Media.ALL_MEDIA_BUCKET_ID)
+  }
+
   fun refreshRecentMedia() {
     _permissionRevision.value += 1
-    refreshRecentMedia.onNext(Unit)
+    refreshRecentMedia.onNext(_selectedFolder.value?.bucketId ?: Media.ALL_MEDIA_BUCKET_ID)
+    loadFolders()
+  }
+
+  private fun loadFolders() {
+    disposables += mediaRepository.getFoldersRx()
+      .observeOn(AndroidSchedulers.mainThread())
+      .subscribeBy(
+        onSuccess = { list -> _folders.value = list },
+        onError = {}
+      )
   }
 
   override fun onCleared() {
@@ -72,6 +95,6 @@ class AttachmentKeyboardViewModel(
   }
 
   companion object {
-    private const val RECENT_MEDIA_LIMIT = 150
+    private const val RECENT_MEDIA_LIMIT = 240
   }
 }
