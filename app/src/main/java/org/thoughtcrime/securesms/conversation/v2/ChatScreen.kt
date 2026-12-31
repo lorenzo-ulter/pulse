@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import org.signal.core.ui.compose.Fragments
 import org.signal.core.ui.compose.keyboard.KeyboardSheetAction
 import org.signal.core.ui.compose.keyboard.KeyboardSheetController
 import org.signal.core.ui.compose.keyboard.KeyboardSheetHeight
@@ -46,7 +45,6 @@ import org.signal.mediakeyboard.MediaKeyboardAction
 import org.signal.mediakeyboard.MediaKeyboardTab
 import org.signal.mediakeyboard.data.MediaKeyboardRepository
 import org.thoughtcrime.securesms.R
-import org.thoughtcrime.securesms.conversation.v2.keyboard.AttachmentKeyboardFragment
 import kotlin.math.roundToInt
 
 /** A bubble's keyboard takes a little over half the window, as it does for the older hosts. */
@@ -87,12 +85,12 @@ fun ChatScreen(
   conversationView: View,
   overlayController: ChatReactionOverlayController,
   stickerConfirmation: ChatStickerConfirmationController,
+  attachmentSheetContent: @Composable () -> Unit,
   modifier: Modifier = Modifier
 ) {
   val minimumHeight = dimensionResource(R.dimen.default_custom_keyboard_size)
   val topMargin = dimensionResource(R.dimen.min_custom_keyboard_top_margin_portrait)
   val mediaKeyboardColor = SignalTheme.colors.colorSurface1
-  val attachmentKeyboardColor = scrims.attachmentKeyboardColor
 
   val minimumVisibleContent = with(LocalDensity.current) { minimumVisibleContentPx.toDp() }
 
@@ -168,14 +166,11 @@ fun ChatScreen(
 
         keyboard(
           key = ChatKeyboards.Attachment,
-          containerColor = attachmentKeyboardColor
+          containerColor = Color.Transparent,
+          expandable = true,
+          isOverlaySheet = true
         ) {
-          Fragments.Fragment(
-            clazz = AttachmentKeyboardFragment::class.java,
-            modifier = Modifier
-              .fillMaxSize()
-              .windowInsetsPadding(WindowInsets.navigationBarsCompat)
-          )
+          attachmentSheetContent()
         }
       },
       keyboardHeight = keyboardHeight

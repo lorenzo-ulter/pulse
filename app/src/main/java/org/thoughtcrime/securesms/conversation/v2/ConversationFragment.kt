@@ -275,7 +275,10 @@ import org.thoughtcrime.securesms.conversation.v2.groups.ConversationGroupCallVi
 import org.thoughtcrime.securesms.conversation.v2.groups.ConversationGroupViewModel
 import org.thoughtcrime.securesms.conversation.v2.items.ChatColorsDrawable
 import org.thoughtcrime.securesms.conversation.v2.items.InteractiveConversationElement
-import org.thoughtcrime.securesms.conversation.v2.keyboard.AttachmentKeyboardFragment
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.signal.core.util.permissions.PermissionCompat
+import org.thoughtcrime.securesms.conversation.v2.keyboard.AttachmentKeyboardViewModel
+import org.thoughtcrime.securesms.conversation.v2.keyboard.AttachmentSheet
 import org.thoughtcrime.securesms.database.DraftTable
 import org.thoughtcrime.securesms.database.SignalDatabase
 import org.thoughtcrime.securesms.database.StickerTables
@@ -659,6 +662,8 @@ class ConversationFragment :
   private lateinit var conversationBackground: View
 
   private val chatScreenViewModel: ChatScreenViewModel by viewModels()
+  private val attachmentKeyboardViewModel: AttachmentKeyboardViewModel by viewModels()
+  private var isPaymentsAvailable by mutableStateOf(false)
 
   /** Stable across recomposition, so view code can ask for a keyboard from a click listener. */
   private val mediaKeyboardController: KeyboardSheetController by lazy(LazyThreadSafetyMode.NONE) {
@@ -1032,7 +1037,24 @@ class ConversationFragment :
             isBubble = args.conversationScreenType == ConversationScreenType.BUBBLE,
             conversationView = conversationContent,
             overlayController = reactionOverlay,
-            stickerConfirmation = stickerConfirmation
+            stickerConfirmation = stickerConfirmation,
+            attachmentSheetContent = {
+              val media by attachmentKeyboardViewModel.recentMedia.collectAsStateWithLifecycle()
+              val hasLoadedMedia by attachmentKeyboardViewModel.hasLoadedMedia.collectAsStateWithLifecycle()
+              val permissionRevision by attachmentKeyboardViewModel.permissionRevision.collectAsStateWithLifecycle()
+              AttachmentSheet(
+                media = media,
+                hasLoadedMedia = hasLoadedMedia,
+                permissionRevision = permissionRevision,
+                isPaymentsAvailable = isPaymentsAvailable,
+                onMediaSelected = ::onAttachmentMediaSelected,
+                onButtonClicked = ::onAttachmentButtonClicked,
+                onRequestPermissions = ::onAttachmentPermissionsRequested,
+                onSelectMorePhotos = ::onAttachmentSelectMorePhotos,
+                onOpenAppSettings = { requireContext().startActivity(Permissions.getApplicationSettingsIntent(requireContext())) },
+                onSheetOpened = { attachmentKeyboardViewModel.ensureLoaded() }
+              )
+            }
           )
         }
       }
@@ -1832,7 +1854,6 @@ class ConversationFragment :
     dataObserver = DataObserver()
     adapter.registerAdapterDataObserver(dataObserver!!)
 
-    childFragmentManager.setFragmentResultListener(AttachmentKeyboardFragment.RESULT_KEY, viewLifecycleOwner, AttachmentKeyboardFragmentListener())
     motionEventRelay.setDrain(MotionEventRelayDrain(this))
 
     voiceMessageRecordingDelegate = VoiceMessageRecordingDelegate(
@@ -2273,6 +2294,11 @@ class ConversationFragment :
   }
 
   private fun onRecipientChanged(recipient: Recipient) {
+    isPaymentsAvailable = SignalStore.payments.paymentsAvailability.isSendAllowed &&
+      !recipient.isSelf &&
+      !recipient.isGroup &&
+      recipient.isRegistered &&
+      SignalStore.account.isPrimaryDevice
     presentWallpaper(recipient)
     presentConversationTitle(recipient)
     presentChatColors(recipient.chatColors)
@@ -5915,44 +5941,72 @@ class ConversationFragment :
     }
   }
 
-  private inner class AttachmentKeyboardFragmentListener : FragmentResultListener {
-    @Suppress("DEPRECATION")
-    override fun onFragmentResult(requestKey: String, result: Bundle) {
-      val recipient = viewModel.recipientSnapshot ?: return
-      val button: AttachmentKeyboardButton? = result.getSerializable(AttachmentKeyboardFragment.BUTTON_RESULT) as? AttachmentKeyboardButton
-      val media: Media? = result.getParcelable(AttachmentKeyboardFragment.MEDIA_RESULT)
+  private fun onAttachmentMediaSelected(mediaList: List<Media>) {
+    val recipient = viewModel.recipientSnapshot ?: return
+    if (mediaList.isEmpty()) return
 
-      if (button != null) {
-        when (button) {
-          AttachmentKeyboardButton.GALLERY -> conversationActivityResultContracts.launchGallery(recipient.id, composeText.textTrimmed, inputPanel.quote.isPresent)
+    conversationActivityResultContracts.launchMediaEditor(mediaList, recipient.id, composeText.textTrimmed)
+    container.hideInput()
+  }
 
-          AttachmentKeyboardButton.CAMERA -> conversationActivityResultContracts.launchCamera(recipient.id, composeText.textTrimmed, inputPanel.quote.isPresent)
+  private fun onAttachmentButtonClicked(button: AttachmentKeyboardButton) {
+    val recipient = viewModel.recipientSnapshot ?: return
 
-          AttachmentKeyboardButton.CONTACT -> conversationActivityResultContracts.launchSelectContact(recipient.id)
+    when (button) {
+      AttachmentKeyboardButton.GALLERY -> conversationActivityResultContracts.launchGallery(recipient.id, composeText.textTrimmed, inputPanel.quote.isPresent)
 
-          AttachmentKeyboardButton.LOCATION -> conversationActivityResultContracts.launchSelectLocation(recipient.chatColors)
+      AttachmentKeyboardButton.CAMERA -> conversationActivityResultContracts.launchCamera(recipient.id, composeText.textTrimmed, inputPanel.quote.isPresent)
 
-          AttachmentKeyboardButton.PAYMENT -> AttachmentManager.selectPayment(this@ConversationFragment, recipient)
+      AttachmentKeyboardButton.CONTACT -> conversationActivityResultContracts.launchSelectContact(recipient.id)
 
-          AttachmentKeyboardButton.FILE -> {
-            if (!conversationActivityResultContracts.launchSelectFile()) {
-              toast(R.string.AttachmentManager_cant_open_media_selection, Toast.LENGTH_LONG)
-            }
-          }
+      AttachmentKeyboardButton.LOCATION -> conversationActivityResultContracts.launchSelectLocation(recipient.chatColors)
 
-          AttachmentKeyboardButton.POLL -> {
-            CreatePollFragment.show(childFragmentManager)
-            childFragmentManager.setFragmentResultListener(CreatePollFragment.REQUEST_KEY, requireActivity()) { _, bundle ->
-              sendPoll(recipient, Poll.fromBundle(bundle))
-            }
-          }
+      AttachmentKeyboardButton.PAYMENT -> AttachmentManager.selectPayment(this@ConversationFragment, recipient)
+
+      AttachmentKeyboardButton.FILE -> {
+        if (!conversationActivityResultContracts.launchSelectFile()) {
+          toast(R.string.AttachmentManager_cant_open_media_selection, Toast.LENGTH_LONG)
         }
-      } else if (media != null) {
-        conversationActivityResultContracts.launchMediaEditor(listOf(media), recipient.id, composeText.textTrimmed)
       }
 
-      container.hideInput()
+      AttachmentKeyboardButton.POLL -> {
+        CreatePollFragment.show(childFragmentManager)
+        childFragmentManager.setFragmentResultListener(CreatePollFragment.REQUEST_KEY, requireActivity()) { _, bundle ->
+          sendPoll(recipient, Poll.fromBundle(bundle))
+        }
+      }
     }
+
+    container.hideInput()
+  }
+
+  private fun onAttachmentPermissionsRequested() {
+    Permissions.with(this)
+      .request(*PermissionCompat.forImagesAndVideos())
+      .ifNecessary()
+      .onAnyResult { attachmentKeyboardViewModel.refreshRecentMedia() }
+      .withPermanentDenialDialog(
+        getString(R.string.AttachmentManager_signal_requires_the_external_storage_permission_in_order_to_attach_photos_videos_or_audio),
+        null,
+        R.string.AttachmentManager_signal_allow_storage,
+        R.string.AttachmentManager_signal_to_show_photos,
+        true,
+        parentFragmentManager
+      )
+      .onSomeDenied {
+        val deniedPermissions = PermissionCompat.getRequiredPermissionsForDenial()
+        if (it.containsAll(deniedPermissions.toList())) {
+          Toast.makeText(requireContext(), R.string.AttachmentManager_signal_needs_storage_access, Toast.LENGTH_LONG).show()
+        }
+      }
+      .execute()
+  }
+
+  private fun onAttachmentSelectMorePhotos() {
+    Permissions.with(this)
+      .request(*PermissionCompat.forImagesAndVideos())
+      .onAnyResult { attachmentKeyboardViewModel.refreshRecentMedia() }
+      .execute()
   }
 
   //endregion

@@ -35,6 +35,7 @@ interface KeyboardSheetScope {
     enabled: Boolean = true,
     containerColor: Color = Color.Unspecified,
     expandable: Boolean = false,
+    isOverlaySheet: Boolean = false,
     overlay: (@Composable () -> Unit)? = null,
     blurRadius: () -> Dp = { 0.dp },
     content: @Composable () -> Unit
@@ -49,11 +50,12 @@ internal class KeyboardSheetRegistry : KeyboardSheetScope {
     enabled: Boolean,
     containerColor: Color,
     expandable: Boolean,
+    isOverlaySheet: Boolean,
     overlay: (@Composable () -> Unit)?,
     blurRadius: () -> Dp,
     content: @Composable () -> Unit
   ) {
-    entries[key] = Entry(enabled, containerColor, expandable, overlay, blurRadius, content)
+    entries[key] = Entry(enabled, containerColor, expandable, isOverlaySheet, overlay, blurRadius, content)
   }
 
   fun isEnabled(key: KeyboardSheetKey?): Boolean = key != null && entries[key]?.enabled == true
@@ -76,6 +78,8 @@ internal class KeyboardSheetRegistry : KeyboardSheetScope {
 
   fun isExpandable(key: KeyboardSheetKey?): Boolean = enabledEntry(key)?.expandable == true
 
+  fun isOverlaySheet(key: KeyboardSheetKey?): Boolean = enabledEntry(key)?.isOverlaySheet == true
+
   private fun enabledEntry(key: KeyboardSheetKey?): Entry? {
     return key?.let { entries[it] }?.takeIf { it.enabled }
   }
@@ -84,6 +88,7 @@ internal class KeyboardSheetRegistry : KeyboardSheetScope {
     val enabled: Boolean,
     val containerColor: Color,
     val expandable: Boolean,
+    val isOverlaySheet: Boolean,
     val overlay: (@Composable () -> Unit)?,
     val blurRadius: () -> Dp,
     val content: @Composable () -> Unit

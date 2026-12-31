@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -55,8 +57,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
@@ -130,6 +134,12 @@ private enum class SheetAnchor {
 
 /** How much taller than a keyboard an expandable sheet grows, short of what it is allowed to cover. */
 private const val EXPANDED_HEIGHT_MULTIPLIER = 2f
+
+/** Initial half-sheet height fraction for overlay bottom sheets (Telegram-style attachment picker). */
+private const val OVERLAY_SHEET_INITIAL_FRACTION = 0.58f
+private val OVERLAY_SHEET_TOP_CLEARANCE = 12.dp
+private val OVERLAY_SHEET_CORNER_RADIUS = 28.dp
+private const val OVERLAY_SHEET_SCRIM_ALPHA = 0.44f
 
 /**
  * Displays [content] alongside keyboards of our own that stand in for the system keyboard.
@@ -329,23 +339,37 @@ fun KeyboardSheetScaffold(
   var handingOverFromSystemKeyboard by remember { mutableStateOf(false) }
 
   val expandable = registry.isExpandable(visibleKey)
+  val isOverlay = registry.isOverlaySheet(visibleKey)
+  val activeIsOverlay = registry.isOverlaySheet(activeKey)
 
   // The sheet is always as tall as it could ever need to be and the part below the fold simply hangs
   // off the bottom of the window.
   var scaffoldHeightPx by remember { mutableIntStateOf(0) }
   val layoutHeightPx = if (scaffoldHeightPx > 0) scaffoldHeightPx else windowHeightPx
+  val statusBarTopPx = WindowInsets.statusBars.getTop(density)
+  val overlayTopClearancePx = with(density) { OVERLAY_SHEET_TOP_CLEARANCE.roundToPx() }
   val minimumContentPx = with(density) { keyboardHeight.minimumContentVisible.roundToPx() }
-  val windowLimitPx = (layoutHeightPx - WindowInsets.statusBars.getTop(density) - minimumContentPx).coerceAtLeast(heightPx)
-  val expandedHeightPx = (heightPx * EXPANDED_HEIGHT_MULTIPLIER).roundToInt().coerceIn(heightPx, windowLimitPx)
-  val sheetHeightPx = if (expandable) expandedHeightPx else heightPx
+  val windowLimitPx = (layoutHeightPx - statusBarTopPx - minimumContentPx).coerceAtLeast(heightPx)
+  val overlayMaxHeightPx = (layoutHeightPx - statusBarTopPx - overlayTopClearancePx).coerceAtLeast(heightPx)
+  val partialHeightPx = if (isOverlay && layoutHeightPx > 0) {
+    (layoutHeightPx * OVERLAY_SHEET_INITIAL_FRACTION).roundToInt().coerceIn(heightPx, overlayMaxHeightPx)
+  } else {
+    heightPx
+  }
+  val expandedHeightPx = if (isOverlay && layoutHeightPx > 0) {
+    overlayMaxHeightPx.coerceAtLeast(partialHeightPx)
+  } else {
+    (heightPx * EXPANDED_HEIGHT_MULTIPLIER).roundToInt().coerceIn(heightPx, windowLimitPx)
+  }
+  val sheetHeightPx = if (expandable) expandedHeightPx else partialHeightPx
   val sheetHeight = with(density) { sheetHeightPx.toDp() }
 
   // Where the top of the sheet sits in the scaffold for each height it can rest at.
-  val sheetAnchors = remember(layoutHeightPx, heightPx, sheetHeightPx) {
+  val sheetAnchors = remember(layoutHeightPx, partialHeightPx, sheetHeightPx) {
     DraggableAnchors {
       SheetAnchor.Hidden at layoutHeightPx.toFloat()
-      SheetAnchor.PartiallyExpanded at (layoutHeightPx - heightPx).toFloat()
-      if (sheetHeightPx > heightPx) {
+      SheetAnchor.PartiallyExpanded at (layoutHeightPx - partialHeightPx).toFloat()
+      if (sheetHeightPx > partialHeightPx) {
         SheetAnchor.Expanded at (layoutHeightPx - sheetHeightPx).toFloat()
       }
     }
@@ -369,7 +393,7 @@ fun KeyboardSheetScaffold(
     }
 
     if (offset == null) {
-      if (visibleKey != null) heightPx else 0
+      if (visibleKey != null) partialHeightPx else 0
     } else {
       (layoutHeightPx - offset).roundToInt().coerceIn(0, sheetHeightPx)
     }
@@ -403,7 +427,7 @@ fun KeyboardSheetScaffold(
 
       // An expanded sheet comes down to where the system keyboard is expected first, so the content
       // above it eases into place rather than dropping there.
-      if (controller.awaitingSystemKeyboard && sheetState.offset < sheetState.anchors.positionOf(SheetAnchor.PartiallyExpanded)) {
+      if (!isOverlay && controller.awaitingSystemKeyboard && sheetState.offset < sheetState.anchors.positionOf(SheetAnchor.PartiallyExpanded)) {
         sheetState.animateTo(SheetAnchor.PartiallyExpanded, SHEET_MOTION)
       }
 
@@ -445,9 +469,10 @@ fun KeyboardSheetScaffold(
   // through rememberUpdatedState because this effect outlives the composition that launched it, which ran before any
   // keyboard (and so any expandable height) was known.
   val currentSheetHeightPx by rememberUpdatedState(sheetHeightPx)
-  val currentHeightPx by rememberUpdatedState(heightPx)
+  val currentHeightPx by rememberUpdatedState(partialHeightPx)
+  val currentIsOverlay by rememberUpdatedState(isOverlay)
   LaunchedEffect(sheetState) {
-    snapshotFlow { (sheetState.targetValue == SheetAnchor.Expanded) to (currentSheetHeightPx - currentHeightPx) }
+    snapshotFlow { (sheetState.targetValue == SheetAnchor.Expanded) to (if (currentIsOverlay) 0 else currentSheetHeightPx - currentHeightPx) }
       .distinctUntilChanged()
       .collect { (expanded, overlapPx) ->
         controller.isExpanded = expanded
@@ -493,7 +518,9 @@ fun KeyboardSheetScaffold(
   val systemKeyboardTakingOverSpace = activeKey == null && controller.awaitingSystemKeyboard
 
   val claimedBottomPx = {
-    if (activeKey == null && systemKeyboardVisible && imeInsetMissing()) {
+    if (isOverlay || activeIsOverlay) {
+      0
+    } else if (activeKey == null && systemKeyboardVisible && imeInsetMissing()) {
       imeTargetBottomPx()
     } else if (systemKeyboardTakingOverSpace) {
       maxOf(heightPx, visibleSheetHeightPx())
@@ -517,10 +544,10 @@ fun KeyboardSheetScaffold(
   }
 
   val containerColor = registry.containerColorFor(visibleKey).takeOrElse { MaterialTheme.colorScheme.surfaceContainerLow }
-  val sheetShape = if (expandable) {
-    MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp))
-  } else {
-    RectangleShape
+  val sheetShape = when {
+    isOverlay -> RoundedCornerShape(topStart = OVERLAY_SHEET_CORNER_RADIUS, topEnd = OVERLAY_SHEET_CORNER_RADIUS)
+    expandable -> MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp))
+    else -> RectangleShape
   }
   val dragRegion = if (expandable) {
     Modifier.anchoredDraggable(state = sheetState, orientation = Orientation.Vertical, flingBehavior = sheetFlingBehavior)
@@ -528,13 +555,14 @@ fun KeyboardSheetScaffold(
     Modifier
   }
 
-  // Never past keyboard height, and never while entering text, whose results scroll with the system keyboard up.
+  // Never past keyboard height for docked keyboards; overlay sheets can also be pulled down to dismiss.
   val collapseThroughContent = remember(sheetState, controller, sheetFlingBehavior) {
     object : NestedScrollConnection {
       fun collapseRange(): ClosedFloatingPointRange<Float>? {
         val expandedOffset = sheetState.anchors.positionOf(SheetAnchor.Expanded)
-        val partialOffset = sheetState.anchors.positionOf(SheetAnchor.PartiallyExpanded)
-        return if (expandedOffset.isNaN() || partialOffset.isNaN()) null else expandedOffset..partialOffset
+        val bottomAnchor = if (currentIsOverlay) SheetAnchor.Hidden else SheetAnchor.PartiallyExpanded
+        val bottomOffset = sheetState.anchors.positionOf(bottomAnchor)
+        return if (expandedOffset.isNaN() || bottomOffset.isNaN()) null else expandedOffset..bottomOffset
       }
 
       fun dragWithin(range: ClosedFloatingPointRange<Float>, delta: Float): Float {
@@ -563,7 +591,13 @@ fun KeyboardSheetScaffold(
 
       override suspend fun onPreFling(available: Velocity): Velocity {
         val range = collapseRange() ?: return Velocity.Zero
-        if (sheetState.offset <= range.start || sheetState.offset >= range.endInclusive) {
+        if (sheetState.offset <= range.start) {
+          return Velocity.Zero
+        }
+        if (sheetState.offset >= range.endInclusive) {
+          if (currentIsOverlay && sheetState.settledValue != SheetAnchor.Hidden) {
+            sheetState.animateTo(SheetAnchor.Hidden, SHEET_HIDE_MOTION)
+          }
           return Velocity.Zero
         }
 
@@ -618,6 +652,26 @@ fun KeyboardSheetScaffold(
       content()
     }
 
+    if (isOverlay && visibleKey != null) {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .drawBehind {
+            val progress = if (partialHeightPx > 0) {
+              ((visibleSheetHeightPx() * (1f - backProgress.value)) / partialHeightPx.toFloat()).coerceIn(0f, 1f)
+            } else {
+              0f
+            }
+            if (progress > 0f) {
+              drawRect(Color.Black.copy(alpha = OVERLAY_SHEET_SCRIM_ALPHA * progress))
+            }
+          }
+          .pointerInput(controller) {
+            detectTapGestures { controller.hide() }
+          }
+      )
+    }
+
     Box(
       modifier = Modifier
         .fillMaxWidth()
@@ -639,9 +693,8 @@ fun KeyboardSheetScaffold(
       Box(
         modifier = Modifier.layout { measurable, constraints ->
           // Only the part of the sheet the window shows is worth laying content out in, and
-          // never less than a keyboard: below that the sheet is on its way out, not resizing. A
-          // window shorter than a keyboard caps it, though, since the sheet cannot outgrow it.
-          val visible = visibleSheetHeightPx().coerceAtLeast(heightPx).coerceAtMost(constraints.maxHeight)
+          // never less than its resting height: below that the sheet is on its way out, not resizing.
+          val visible = visibleSheetHeightPx().coerceAtLeast(partialHeightPx).coerceAtMost(constraints.maxHeight)
           val placeable = measurable.measure(constraints.copy(minHeight = visible, maxHeight = visible))
           layout(constraints.maxWidth, constraints.maxHeight) {
             placeable.place(0, 0)
@@ -662,7 +715,7 @@ fun KeyboardSheetScaffold(
               }
             }
         ) {
-          if (expandable) {
+          if (expandable && !isOverlay) {
             Box(
               contentAlignment = Alignment.Center,
               modifier = Modifier

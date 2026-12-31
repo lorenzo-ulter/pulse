@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -81,13 +82,17 @@ fun rememberGlassBackdrop(): GlassBackdrop {
  */
 fun Modifier.glassScene(): Modifier = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
 
-/** Goes on the content behind the glass pieces. It also fades out at the top, where it scrolls under the title. */
-fun Modifier.glassBackdrop(backdrop: GlassBackdrop): Modifier {
+/** Goes on the content behind the glass pieces. Optionally fades out at the top, where it scrolls under the title. */
+fun Modifier.glassBackdrop(backdrop: GlassBackdrop, topFade: Dp = TOP_FADE): Modifier {
   return this
     .onGloballyPositioned { backdrop.origin = it.positionInWindow() }
     .drawWithCache {
-      val fade = TOP_FADE.toPx()
-      val fadeBrush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = fade)
+      val fade = topFade.toPx()
+      val fadeBrush = if (fade > 0f) {
+        Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = fade)
+      } else {
+        null
+      }
       val fadeSize = Size(size.width, fade)
       val canBlur = Build.VERSION.SDK_INT >= 31 && size.width > 0f && size.height > 0f
       val scaledSize = IntSize(
@@ -110,11 +115,13 @@ fun Modifier.glassBackdrop(backdrop: GlassBackdrop): Modifier {
           backdrop.hasBlurred = false
         }
 
-        drawRect(
-          brush = fadeBrush,
-          size = fadeSize,
-          blendMode = BlendMode.DstIn
-        )
+        if (fadeBrush != null) {
+          drawRect(
+            brush = fadeBrush,
+            size = fadeSize,
+            blendMode = BlendMode.DstIn
+          )
+        }
       }
     }
 }
