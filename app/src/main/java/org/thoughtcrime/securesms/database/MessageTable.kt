@@ -3740,85 +3740,94 @@ open class MessageTable(context: Context?, databaseHelper: SignalDatabase) : Dat
 
     val updatedBodyAndMentions = MentionUtil.updateBodyAndMentionsWithPlaceholders(message.body, message.mentions)
     val bodyRanges = message.bodyRanges.adjustBodyRanges(updatedBodyAndMentions.bodyAdjustments)
-    val (messageId, insertedAttachments) = insertMediaMessage(
-      threadId = threadId,
-      receivedTime = dateReceived,
-      body = updatedBodyAndMentions.bodyAsString?.trim(),
-      attachments = message.attachments,
-      quoteAttachments = quoteAttachments,
-      sharedContacts = message.sharedContacts,
-      linkPreviews = message.linkPreviews,
-      mentions = updatedBodyAndMentions.mentions,
-      messageRanges = bodyRanges,
-      contentValues = contentValues,
-      insertListener = insertListener,
-      updateThread = false,
-      unarchive = false,
-      poll = message.poll,
-      pollTerminate = message.messageExtras?.pollTerminate,
-      pinnedMessage = message.messageExtras?.pinnedMessage
-    )
 
-    if (messageId < 0) {
-      throw MmsException("Failed to insert message! Likely a duplicate.")
-    }
+    var messageId = -1L
+    var insertedAttachments: Map<Attachment, AttachmentId>? = null
+    var hasCollapsed = false
 
-    if (message.threadRecipient.isGroup) {
-      val members: MutableSet<RecipientId> = mutableSetOf()
+    writableDatabase.withinTransaction {
+      val insertPair = insertMediaMessage(
+        threadId = threadId,
+        receivedTime = dateReceived,
+        body = updatedBodyAndMentions.bodyAsString?.trim(),
+        attachments = message.attachments,
+        quoteAttachments = quoteAttachments,
+        sharedContacts = message.sharedContacts,
+        linkPreviews = message.linkPreviews,
+        mentions = updatedBodyAndMentions.mentions,
+        messageRanges = bodyRanges,
+        contentValues = contentValues,
+        insertListener = insertListener,
+        updateThread = false,
+        unarchive = false,
+        poll = message.poll,
+        pollTerminate = message.messageExtras?.pollTerminate,
+        pinnedMessage = message.messageExtras?.pinnedMessage
+      )
+      messageId = insertPair.first
+      insertedAttachments = insertPair.second
 
-      if (message.isGroupUpdate && message.isV2Group) {
-        members += message.requireGroupV2Properties().allActivePendingAndRemovedMembers
-          .distinct()
-          .map { serviceId -> RecipientIds.from(serviceId) }
-          .toList()
-
-        members -= Recipient.self().id
-      } else {
-        members += groups.getGroupMembers(message.threadRecipient.requireGroupId(), GroupTable.MemberSet.FULL_MEMBERS_EXCLUDING_SELF).map { it.id }
+      if (messageId < 0) {
+        throw MmsException("Failed to insert message! Likely a duplicate.")
       }
 
-      groupReceipts.insert(members, messageId, defaultReceiptStatus, message.sentTimeMillis)
+      if (message.threadRecipient.isGroup) {
+        val members: MutableSet<RecipientId> = mutableSetOf()
 
-      for (recipientId in earlyDeliveryReceipts.keys) {
-        groupReceipts.update(recipientId, messageId, GroupReceiptTable.STATUS_DELIVERED, -1)
+        if (message.isGroupUpdate && message.isV2Group) {
+          members += message.requireGroupV2Properties().allActivePendingAndRemovedMembers
+            .distinct()
+            .map { serviceId -> RecipientIds.from(serviceId) }
+            .toList()
+
+          members -= Recipient.self().id
+        } else {
+          members += groups.getGroupMembers(message.threadRecipient.requireGroupId(), GroupTable.MemberSet.FULL_MEMBERS_EXCLUDING_SELF).map { it.id }
+        }
+
+        groupReceipts.insert(members, messageId, defaultReceiptStatus, message.sentTimeMillis)
+
+        for (recipientId in earlyDeliveryReceipts.keys) {
+          groupReceipts.update(recipientId, messageId, GroupReceiptTable.STATUS_DELIVERED, -1)
+        }
+      } else if (message.threadRecipient.isDistributionList) {
+        val members = distributionLists.getMembers(message.threadRecipient.requireDistributionListId())
+
+        groupReceipts.insert(members, messageId, defaultReceiptStatus, message.sentTimeMillis)
+
+        for (recipientId in earlyDeliveryReceipts.keys) {
+          groupReceipts.update(recipientId, messageId, GroupReceiptTable.STATUS_DELIVERED, -1)
+        }
       }
-    } else if (message.threadRecipient.isDistributionList) {
-      val members = distributionLists.getMembers(message.threadRecipient.requireDistributionListId())
 
-      groupReceipts.insert(members, messageId, defaultReceiptStatus, message.sentTimeMillis)
+      if (editedMessage != null) {
+        writableDatabase.update(TABLE_NAME)
+          .values(QUOTE_ID to message.sentTimeMillis)
+          .where("$QUOTE_ID = ?", editedMessage.dateSent)
+          .run()
 
-      for (recipientId in earlyDeliveryReceipts.keys) {
-        groupReceipts.update(recipientId, messageId, GroupReceiptTable.STATUS_DELIVERED, -1)
+        val chainOriginalId = editedMessage.getOriginalOrOwnMessageId().id
+        writableDatabase.update(TABLE_NAME)
+          .values(LATEST_REVISION_ID to messageId)
+          .where("$ID != ? AND ($ID = ? OR $ORIGINAL_MESSAGE_ID = ?)", messageId, chainOriginalId, chainOriginalId)
+          .run()
+
+        val textAttachments = (editedMessage as? MmsMessageRecord)?.slideDeck?.asAttachments()?.filter { it.contentType == MediaUtil.LONG_TEXT }?.mapNotNull { (it as? DatabaseAttachment)?.attachmentId?.id } ?: emptyList()
+        val linkPreviewAttachments = (editedMessage as? MmsMessageRecord)?.linkPreviews?.mapNotNull { it.attachmentId?.id } ?: emptyList()
+        val excludeIds = HashSet<Long>()
+        excludeIds += textAttachments
+        excludeIds += linkPreviewAttachments
+        attachments.duplicateAttachmentsForMessage(messageId, editedMessage.id, excludeIds)
+
+        reactions.moveReactionsToNewMessage(messageId, editedMessage.id)
+        movePinnedDetailsToNewMessage(newMessageId = messageId, previousId = editedMessage.id)
       }
-    }
 
-    if (editedMessage != null) {
-      writableDatabase.update(TABLE_NAME)
-        .values(QUOTE_ID to message.sentTimeMillis)
-        .where("$QUOTE_ID = ?", editedMessage.dateSent)
-        .run()
+      hasCollapsed = maybeCollapseMessage(db = writableDatabase, messageId = messageId, threadId = threadId, dateReceived = dateReceived, messageExtras = message.messageExtras, messageType = type)
 
-      val chainOriginalId = editedMessage.getOriginalOrOwnMessageId().id
-      writableDatabase.update(TABLE_NAME)
-        .values(LATEST_REVISION_ID to messageId)
-        .where("$ID != ? AND ($ID = ? OR $ORIGINAL_MESSAGE_ID = ?)", messageId, chainOriginalId, chainOriginalId)
-        .run()
-
-      val textAttachments = (editedMessage as? MmsMessageRecord)?.slideDeck?.asAttachments()?.filter { it.contentType == MediaUtil.LONG_TEXT }?.mapNotNull { (it as? DatabaseAttachment)?.attachmentId?.id } ?: emptyList()
-      val linkPreviewAttachments = (editedMessage as? MmsMessageRecord)?.linkPreviews?.mapNotNull { it.attachmentId?.id } ?: emptyList()
-      val excludeIds = HashSet<Long>()
-      excludeIds += textAttachments
-      excludeIds += linkPreviewAttachments
-      attachments.duplicateAttachmentsForMessage(messageId, editedMessage.id, excludeIds)
-
-      reactions.moveReactionsToNewMessage(messageId, editedMessage.id)
-      movePinnedDetailsToNewMessage(newMessageId = messageId, previousId = editedMessage.id)
-    }
-
-    val hasCollapsed = maybeCollapseMessage(db = writableDatabase, messageId = messageId, threadId = threadId, dateReceived = dateReceived, messageExtras = message.messageExtras, messageType = type)
-
-    if (!message.isIdentityVerified && !message.isIdentityDefault) {
-      threads.updateLastSeenAndMarkSentAndLastScrolledSilenty(threadId, dateReceived)
+      if (!message.isIdentityVerified && !message.isIdentityDefault) {
+        threads.updateLastSeenAndMarkSentAndLastScrolledSilenty(threadId, dateReceived)
+      }
     }
 
     if (!message.storyType.isStory) {

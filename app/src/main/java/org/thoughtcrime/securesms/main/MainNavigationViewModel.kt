@@ -58,7 +58,7 @@ class MainNavigationViewModel(
 
   companion object {
     private val TAG = Log.tag(MainNavigationViewModel::class)
-    private const val NAV_PREFETCH_TIMEOUT_MS = 250L
+    private const val NAV_PREFETCH_TIMEOUT_MS = 100L
     private const val CHATS_BACK_STACK_KEY = "chats_back_stack_v2"
     private const val CALLS_BACK_STACK_KEY = "calls_back_stack_v2"
     private const val STORIES_BACK_STACK_KEY = "stories_back_stack_v2"
@@ -246,7 +246,7 @@ class MainNavigationViewModel(
 
     val updatedArgs = if (recipientSnapshot.isResolving || (wallpaper?.isPhoto == true && !wallpaper.isPrefetched)) {
       withTimeoutOrNull(NAV_PREFETCH_TIMEOUT_MS.milliseconds) {
-        withContext(Dispatchers.Default) {
+        withContext(Dispatchers.IO) {
           val freshWallpaper = liveRecipient.resolve().wallpaper
           if (freshWallpaper?.prefetch(AppDependencies.application, NAV_PREFETCH_TIMEOUT_MS) == false) {
             Log.w(TAG, "[goToConversation] Failed to prefetch wallpaper.")

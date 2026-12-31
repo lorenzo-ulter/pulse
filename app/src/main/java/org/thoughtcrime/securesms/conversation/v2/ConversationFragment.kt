@@ -1219,20 +1219,24 @@ class ConversationFragment :
 
       // Bug: LinearLayoutManger can get stuck and not layout children under Compose's AndroidFragment if updated too quickly.
       val rv = binding.conversationItemRecycler
-      applyToolbarPaddingRunnable?.let { rv.removeCallbacks(it) }
-      val runnable = Runnable {
-        if (view == null) return@Runnable
-        rv.padding(top = bottom)
-        if (bottom != oldBottom && ::conversationHeaderPositionDecoration.isInitialized) {
-          val newMargin = bottom + 16.dp
-          if (conversationHeaderPositionDecoration.toolbarMargin != newMargin) {
+      val newMargin = bottom + 16.dp
+      val paddingChanged = rv.paddingTop != bottom
+      val marginChanged = bottom != oldBottom && ::conversationHeaderPositionDecoration.isInitialized && conversationHeaderPositionDecoration.toolbarMargin != newMargin
+      if (paddingChanged || marginChanged) {
+        applyToolbarPaddingRunnable?.let { rv.removeCallbacks(it) }
+        val runnable = Runnable {
+          if (view == null) return@Runnable
+          if (rv.paddingTop != bottom) {
+            rv.padding(top = bottom)
+          }
+          if (::conversationHeaderPositionDecoration.isInitialized && conversationHeaderPositionDecoration.toolbarMargin != newMargin) {
             conversationHeaderPositionDecoration.toolbarMargin = newMargin
             rv.invalidateItemDecorations()
           }
         }
+        applyToolbarPaddingRunnable = runnable
+        rv.post(runnable)
       }
-      applyToolbarPaddingRunnable = runnable
-      rv.post(runnable)
 
       updateMinimumVisibleContent()
     }
@@ -2843,7 +2847,9 @@ class ConversationFragment :
     )
 
     val statusBarInset = ViewCompat.getRootWindowInsets(binding.root)?.getInsets(WindowInsetsCompat.Type.systemBars())?.top ?: 0
-    conversationHeaderPositionDecoration.toolbarMargin = statusBarInset + resources.getDimensionPixelSize(R.dimen.signal_m3_toolbar_height) + 16.dp
+    val initialToolbarBottom = statusBarInset + resources.getDimensionPixelSize(R.dimen.signal_m3_toolbar_height)
+    binding.conversationItemRecycler.padding(top = initialToolbarBottom)
+    conversationHeaderPositionDecoration.toolbarMargin = initialToolbarBottom + 16.dp
     binding.conversationItemRecycler.addItemDecoration(conversationHeaderPositionDecoration)
 
     conversationItemDecorations = ConversationItemDecorations(hasWallpaper = args.hasWallpaper)

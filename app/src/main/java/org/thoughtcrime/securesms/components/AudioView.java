@@ -229,32 +229,43 @@ public final class AudioView extends FrameLayout {
     isSpeedVisible = visible;
     float target = visible ? 1f : 0f;
 
+    int                    fullWidth = getResources().getDimensionPixelSize(R.dimen.audio_speed_width);
+    ViewGroup.LayoutParams params    = speedContainer.getLayoutParams();
+    if (visible && (params.width != fullWidth || speedContainer.getVisibility() != View.VISIBLE)) {
+      params.width = fullWidth;
+      speedContainer.setLayoutParams(params);
+      speedContainer.setVisibility(View.VISIBLE);
+    }
+
     if (animate && isLaidOut()) {
       speedAnimator = ValueAnimator.ofFloat(speedReveal, target);
-      speedAnimator.setDuration(200);
+      speedAnimator.setDuration(150);
       speedAnimator.setInterpolator(new FastOutSlowInInterpolator());
-      speedAnimator.addUpdateListener(animation -> setSpeedReveal((float) animation.getAnimatedValue()));
+      speedAnimator.addUpdateListener(animation -> setSpeedVisual((float) animation.getAnimatedValue(), fullWidth));
+      speedAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+        @Override
+        public void onAnimationEnd(android.animation.Animator animation) {
+          if (!isSpeedVisible && speedContainer != null) {
+            speedContainer.setVisibility(View.GONE);
+          }
+        }
+      });
       speedAnimator.start();
     } else if (speedReveal != target) {
-      setSpeedReveal(target);
+      setSpeedVisual(target, fullWidth);
+      if (!visible) {
+        speedContainer.setVisibility(View.GONE);
+      }
     }
   }
 
-  /** From 0, where the waveform has all of the width, to 1, where it has made room for the speed. */
-  private void setSpeedReveal(float reveal) {
+  /** GPU-only scale + alpha animation without mutating LayoutParams on every frame. */
+  private void setSpeedVisual(float reveal, int fullWidth) {
     speedReveal = reveal;
-
-    int                    fullWidth = getResources().getDimensionPixelSize(R.dimen.audio_speed_width);
-    ViewGroup.LayoutParams params    = speedContainer.getLayoutParams();
-    params.width = Math.round(fullWidth * reveal);
-    speedContainer.setLayoutParams(params);
-    speedContainer.setVisibility(reveal > 0f ? View.VISIBLE : View.GONE);
-
-    // It grows from the end, and so always fits in the width that there is, without being cut off.
     speedLabel.setPivotX(fullWidth);
     speedLabel.setPivotY(speedLabel.getLayoutParams().height / 2f);
-    speedLabel.setScaleX(reveal);
-    speedLabel.setScaleY(reveal);
+    speedLabel.setScaleX(0.6f + 0.4f * reveal);
+    speedLabel.setScaleY(0.6f + 0.4f * reveal);
     speedLabel.setAlpha(reveal);
   }
 

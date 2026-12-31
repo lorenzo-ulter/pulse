@@ -70,7 +70,7 @@ fun interface DeferredEnter {
  * The longest a deferred enter, or a hold from [ListDetailEvents.HoldNextEnter], waits for [DeferredEnter.start] before
  * revealing the entry anyway.
  */
-internal val DEFERRED_ENTER_TIMEOUT: Duration = 500.milliseconds
+internal val DEFERRED_ENTER_TIMEOUT: Duration = 120.milliseconds
 
 /**
  * Provided to every entry, which calls [DeferredEnter.start] once it has drawn. That ends a deferred enter or a hold from
