@@ -31,10 +31,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -55,8 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.signal.core.ui.compose.DropdownMenus
 import org.signal.core.ui.compose.IconButtons
 import org.signal.core.ui.compose.SignalIcons
@@ -80,16 +81,15 @@ import kotlin.math.roundToInt
 
 private val BUTTON_SIZE = 48.dp
 private val BUTTON_SPACING = 8.dp
-private const val FOCUS_DELAY_MS = 125L
 
 private val SEARCH_OPEN_SPRING = spring<Float>(
   dampingRatio = Spring.DampingRatioNoBouncy,
-  stiffness = 540f
+  stiffness = 700f
 )
 
 private val SEARCH_CLOSE_SPRING = spring<Float>(
   dampingRatio = Spring.DampingRatioNoBouncy,
-  stiffness = 620f
+  stiffness = 750f
 )
 
 /** Fork only: the large title with round glass buttons. The search button grows into the search field. */
@@ -108,13 +108,9 @@ fun GlassToolbar(
   LaunchedEffect(isSearching) {
     if (isSearching) {
       showSearchContent = true
-      val focusJob = launch {
-        delay(FOCUS_DELAY_MS)
-        focusRequester.requestFocus()
-      }
       progress.animateTo(1f, SEARCH_OPEN_SPRING)
       hideTitleRow = true
-      focusJob.join()
+      focusRequester.requestFocus()
     } else {
       hideTitleRow = false
       focusManager.clearFocus()
@@ -145,7 +141,7 @@ fun GlassToolbar(
           .graphicsLayer {
             val p = progress.value
             alpha = (1f - p * 2.2f).coerceIn(0f, 1f)
-            translationX = -p * 16.dp.toPx()
+            translationX = -p * 14.dp.toPx()
           }
       )
     }
@@ -270,8 +266,8 @@ private fun MenuButton(
 }
 
 /**
- * Draws the growing glass search pill and glides the leading icon strictly in Draw/Placement/GraphicsLayer
- * phases so the text field is laid out once at full width with zero per-frame recomposition or relayout.
+ * Draws the growing glass search pill and glides the leading icon + input together inside the pill clip,
+ * strictly in Draw/Placement/GraphicsLayer phases so nothing ever collides or recomposes per frame.
  */
 @Composable
 private fun SearchPillOverlay(
@@ -288,7 +284,7 @@ private fun SearchPillOverlay(
   val style = GlassOptionsStore.get(context)
   val glass = remember(context, LocalConfiguration.current, style) { FrostedGlass(context, style) }
   val pillRect = remember { RectF() }
-  val pillPath = remember { AndroidPath() }
+  val composePath = remember { Path() }
 
   val ink = colorResource(R.color.glass_ink)
   val dim = colorResource(R.color.glass_dim)
@@ -296,20 +292,26 @@ private fun SearchPillOverlay(
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .drawBehind {
+      .drawWithContent {
         val p = progressProvider()
         val left = ((size.width - buttonPx) * (1f - p)).coerceAtLeast(0f)
         val radius = size.height / 2f
         pillRect.set(left, 0f, size.width, size.height)
-        pillPath.rewind()
-        pillPath.addRoundRect(pillRect, radius, radius, AndroidPath.Direction.CW)
+        val androidPath = composePath.asAndroidPath()
+        androidPath.rewind()
+        androidPath.addRoundRect(pillRect, radius, radius, AndroidPath.Direction.CW)
 
         val canvas = drawContext.canvas.nativeCanvas
-        glass.drawShadow(canvas, pillRect, radius, pillPath)
+        glass.drawShadow(canvas, pillRect, radius, androidPath)
         glass.drawWithoutBlur(canvas, pillRect, radius, solid = false)
+
+        clipPath(composePath) {
+          this@drawWithContent.drawContent()
+        }
       }
   ) {
-    // Full-width search input laid out once and smoothly faded/slid in once the pill opens.
+    // Full-width search input riding strictly inside the pill (shifted with the pill's left edge so
+    // it never crosses the gliding arrow, and clipped cleanly inside the rounded pill bounds).
     if (showSearchContent) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -318,9 +320,9 @@ private fun SearchPillOverlay(
           .padding(start = BUTTON_SIZE)
           .graphicsLayer {
             val p = progressProvider()
-            val contentAlpha = ((p - 0.36f) / 0.50f).coerceIn(0f, 1f)
-            alpha = contentAlpha
-            translationX = (1f - contentAlpha) * 14.dp.toPx()
+            val travel = (maxWidthPx - buttonPx).coerceAtLeast(0f)
+            translationX = travel * (1f - p)
+            alpha = ((p - 0.50f) / 0.50f).coerceIn(0f, 1f)
           }
       ) {
         Box(
@@ -387,7 +389,7 @@ private fun SearchPillOverlay(
       }
     }
 
-    // Gliding leading icon: right-aligned circle at p=0 (never blocks TitleRow clicks), left-aligned back arrow at p=1.
+    // Gliding leading icon locked to the left cap of the growing pill.
     Box(
       contentAlignment = Alignment.Center,
       modifier = Modifier
