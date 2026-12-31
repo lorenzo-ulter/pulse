@@ -37,7 +37,7 @@ val currentHotfixVersion = 0
 val maxHotfixVersions = 100
 
 // Fork only: goes up with every Pulse release, and back to 1 when the Signal version above does. It is the end of the version code.
-val pulseRevision = 7
+val pulseRevision = 8
 // Fork only: builds the demo app for one kind of phone, for trying things out quickly.
 val fastAbi: String? = providers.gradleProperty("fastAbi").orNull
 val pulsePageUrl = "https://github.com/lorenzo-ulter/pulse"
