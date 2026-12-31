@@ -62,11 +62,15 @@ class PersistentLogger private constructor(application: Application) : Log.Logge
   }
 
   override fun v(tag: String, message: String?, t: Throwable?, keepLonger: Boolean) {
-    write(LOG_V, tag, message, t, keepLonger)
+    if (keepLonger || org.thoughtcrime.securesms.BuildConfig.DEBUG) {
+      write(LOG_V, tag, message, t, keepLonger)
+    }
   }
 
   override fun d(tag: String, message: String?, t: Throwable?, keepLonger: Boolean) {
-    write(LOG_D, tag, message, t, keepLonger)
+    if (keepLonger || org.thoughtcrime.securesms.BuildConfig.DEBUG) {
+      write(LOG_D, tag, message, t, keepLonger)
+    }
   }
 
   override fun i(tag: String, message: String?, t: Throwable?, keepLonger: Boolean) {

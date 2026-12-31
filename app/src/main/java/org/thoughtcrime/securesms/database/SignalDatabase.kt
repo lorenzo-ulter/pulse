@@ -82,6 +82,11 @@ open class SignalDatabase(private val context: Application, databaseSecret: Data
 
   override fun onOpen(db: net.zetetic.database.sqlcipher.SQLiteDatabase) {
     db.setForeignKeyConstraintsEnabled(true)
+    db.rawExecSQL("PRAGMA synchronous = NORMAL")
+    db.rawExecSQL("PRAGMA temp_store = MEMORY")
+    db.rawExecSQL("PRAGMA cache_size = -16384")
+    db.rawExecSQL("PRAGMA busy_timeout = 5000")
+    db.rawExecSQL("PRAGMA journal_size_limit = 67108864")
   }
 
   override fun onCreate(db: net.zetetic.database.sqlcipher.SQLiteDatabase) {

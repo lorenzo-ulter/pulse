@@ -1018,6 +1018,9 @@ class Recipient(
     @JvmStatic
     @WorkerThread
     fun resolvedList(ids: Collection<RecipientId>): List<Recipient> {
+      if (ids.size > 1) {
+        AppDependencies.recipientCache.warm(ids)
+      }
       return ids.map { resolved(it) }
     }
 

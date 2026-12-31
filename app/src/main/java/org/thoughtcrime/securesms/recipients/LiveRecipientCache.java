@@ -184,12 +184,12 @@ public final class LiveRecipientCache {
       if (needsResolve) {
         LiveRecipient toResolve = live;
 
-        MissingRecipientException prettyStackTraceError = new MissingRecipientException(toResolve.getId());
+        MissingRecipientException prettyStackTraceError = org.thoughtcrime.securesms.BuildConfig.DEBUG ? new MissingRecipientException(toResolve.getId()) : null;
         resolveExecutor.execute(() -> {
           try {
             toResolve.resolve();
           } catch (MissingRecipientException e) {
-            throw prettyStackTraceError;
+            throw prettyStackTraceError != null ? prettyStackTraceError : e;
           }
         });
       }
@@ -286,14 +286,16 @@ public final class LiveRecipientCache {
 
       if (SignalStore.registration().isRegistrationComplete() && SignalStore.account().getAci() != null) {
         try (Cursor cursor = SignalDatabase.recipients().getNonGroupContacts(RecipientTable.IncludeSelfMode.Exclude.INSTANCE)) {
-          int count = 0;
-          while (cursor != null && cursor.moveToNext() && count < CONTACT_CACHE_WARM_MAX) {
-            RecipientId id = RecipientId.from(CursorUtil.requireLong(cursor, RecipientTable.ID));
-            Recipient.resolved(id);
-            count++;
+          List<RecipientId> contactIds = new ArrayList<>(CONTACT_CACHE_WARM_MAX);
+          while (cursor != null && cursor.moveToNext() && contactIds.size() < CONTACT_CACHE_WARM_MAX) {
+            contactIds.add(RecipientId.from(CursorUtil.requireLong(cursor, RecipientTable.ID)));
           }
 
-          Log.d(TAG, "Warmed up " + count + " contact recipient.");
+          if (!contactIds.isEmpty()) {
+            warm(contactIds);
+          }
+
+          Log.d(TAG, "Warmed up " + contactIds.size() + " contact recipient.");
 
           stopwatch.split("contact");
         }

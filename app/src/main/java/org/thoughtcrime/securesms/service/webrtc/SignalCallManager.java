@@ -174,6 +174,7 @@ public final class SignalCallManager implements CallManager.Observer, GroupCall.
 
     CallManager callManager = null;
     try {
+      org.thoughtcrime.securesms.ApplicationContext.ensureRingRtcInitialized(this.context);
       AudioConfig audioConfig = RingRtcDynamicConfiguration.getAudioConfig();
       callManager = CallManager.createCallManager(this, eglBase, audioConfig);
     } catch (CallException e) {

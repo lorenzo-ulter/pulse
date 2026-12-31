@@ -327,7 +327,7 @@ public class SQLiteDatabase implements SupportSQLiteDatabase {
     } else {
       trace("beginTransaction()", () -> {
         long waitStartNs = System.nanoTime();
-        wrapped.beginTransactionWithListener(new SQLiteTransactionListener() {
+        wrapped.beginTransactionWithListenerNonExclusive(new SQLiteTransactionListener() {
           @Override
           public void onBegin() { }
 

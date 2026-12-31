@@ -114,13 +114,15 @@ class KeyValueStore @VisibleForTesting constructor(
 
   /**
    * Ensures that any pending writes (such as those made via [Writer.apply]) are finished.
+   * Only synchronizes to order the barrier behind in-flight enqueues, never holding the monitor across disk I/O.
    */
   @AnyThread
-  @Synchronized
   fun blockUntilAllWritesFinished() {
     val latch = CountDownLatch(1)
 
-    executor.execute { latch.countDown() }
+    synchronized(this) {
+      executor.execute { latch.countDown() }
+    }
 
     try {
       latch.await()
