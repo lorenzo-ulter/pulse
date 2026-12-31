@@ -89,11 +89,14 @@ public class AvatarHelper {
     };
   }
 
+  private static final java.util.concurrent.ConcurrentHashMap<RecipientId, Boolean> HAS_AVATAR_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
   /**
    * Deletes an avatar.
    */
   public static void delete(@NonNull Context context, @NonNull RecipientId recipientId) {
     getAvatarFile(context, recipientId).delete();
+    HAS_AVATAR_CACHE.remove(recipientId);
     Recipient.live(recipientId).refresh();
   }
 
@@ -101,8 +104,14 @@ public class AvatarHelper {
    * Whether or not an avatar is present for the given recipient.
    */
   public static boolean hasAvatar(@NonNull Context context, @NonNull RecipientId recipientId) {
+    Boolean cached = HAS_AVATAR_CACHE.get(recipientId);
+    if (cached != null) {
+      return cached;
+    }
     File avatarFile = getAvatarFile(context, recipientId);
-    return avatarFile.exists() && avatarFile.length() > 0;
+    boolean exists = avatarFile.exists() && avatarFile.length() > 0;
+    HAS_AVATAR_CACHE.put(recipientId, exists);
+    return exists;
   }
 
   public static @NonNull ProfileAvatarFileDetails getAvatarFileDetails(@NonNull Context context, @NonNull RecipientId recipientId) {
@@ -167,6 +176,7 @@ public class AvatarHelper {
    * recipient. Only intended to be used for backup. Otherwise, use {@link #setAvatar(Context, RecipientId, InputStream)}.
    */
   public static @NonNull OutputStream getOutputStream(@NonNull Context context, @NonNull RecipientId recipientId, boolean isSyncAvatar) throws IOException {
+    HAS_AVATAR_CACHE.remove(recipientId);
     AttachmentSecret attachmentSecret = AttachmentSecretProvider.getInstance(context, AppAttachmentSecretStore.INSTANCE).getOrCreateAttachmentSecret();
     File             targetFile       = getAvatarFile(context, recipientId, isSyncAvatar);
     return ModernEncryptingPartOutputStream.createFor(attachmentSecret, targetFile, true).getSecond();
@@ -216,6 +226,7 @@ public class AvatarHelper {
   private static void setAvatarInternal(@NonNull Context context, @NonNull RecipientId recipientId, @NonNull InputStream inputStream, boolean isSyncAvatar)
       throws IOException
   {
+    HAS_AVATAR_CACHE.remove(recipientId);
     AttachmentSecret attachmentSecret = AttachmentSecretProvider.getInstance(context, AppAttachmentSecretStore.INSTANCE).getOrCreateAttachmentSecret();
     File             targetFile       = getAvatarFile(context, recipientId, isSyncAvatar);
     File             tempFile         = new File(targetFile.getParent(), targetFile.getName() + ".tmp");

@@ -272,7 +272,7 @@ public class MediaRepository {
 
   @WorkerThread
   private @NonNull List<Media> getMediaInBucket(@NonNull Context context, @NonNull String bucketId, @NonNull Uri contentUri, boolean isImage) {
-    List<Media> media         = new LinkedList<>();
+    List<Media> media         = new ArrayList<>();
     String      selection     = Images.Media.BUCKET_ID + " = ? AND " + isNotPending() + " AND " + Images.Media.MIME_TYPE + " NOT LIKE ?";
     String[]    selectionArgs = new String[] { bucketId, "%image/svg%" };
     String      sortBy        = Images.Media.DATE_MODIFIED + " DESC";
@@ -292,25 +292,34 @@ public class MediaRepository {
       selectionArgs = SqlUtil.buildArgs("%image/svg%");
     }
 
-    try (Cursor cursor = context.getContentResolver().query(contentUri, projection, selection, selectionArgs, sortBy)) {
-      while (cursor != null && cursor.moveToNext() && media.size() < MAX_MEDIA_ITEMS) {
-        long   rowId       = cursor.getLong(cursor.getColumnIndexOrThrow(projection[0]));
-        Uri    uri         = ContentUris.withAppendedId(contentUri, rowId);
-        String mimetype    = cursor.getString(cursor.getColumnIndexOrThrow(Images.Media.MIME_TYPE));
-        long   date        = cursor.getLong(cursor.getColumnIndexOrThrow(Images.Media.DATE_MODIFIED));
-        int    orientation;
-        if (isImage) {
-          orientation = cursor.getInt(cursor.getColumnIndexOrThrow(Images.Media.ORIENTATION));
-        } else {
-          int orientationIdx = cursor.getColumnIndex(MediaStore.MediaColumns.ORIENTATION);
-          orientation = orientationIdx != -1 ? cursor.getInt(orientationIdx) : 0;
-        }
-        int    width       = cursor.getInt(cursor.getColumnIndexOrThrow(getWidthColumn(orientation)));
-        int    height      = cursor.getInt(cursor.getColumnIndexOrThrow(getHeightColumn(orientation)));
-        long   size        = cursor.getLong(cursor.getColumnIndexOrThrow(Images.Media.SIZE));
-        long   duration    = !isImage ? cursor.getInt(cursor.getColumnIndexOrThrow(Video.Media.DURATION)) : 0;
+    int sentMediaQualityCode = SignalStore.settings().getSentMediaQuality().code;
 
-        media.add(fixMimeType(context, new Media(uri, mimetype, date, width, height, size, duration, false, false, bucketId, null, TransformProperties.forSentMediaQuality(SignalStore.settings().getSentMediaQuality().code), null)));
+    try (Cursor cursor = context.getContentResolver().query(contentUri, projection, selection, selectionArgs, sortBy)) {
+      if (cursor != null && cursor.moveToFirst()) {
+        int idIdx          = cursor.getColumnIndexOrThrow(projection[0]);
+        int mimeIdx        = cursor.getColumnIndexOrThrow(Images.Media.MIME_TYPE);
+        int dateIdx        = cursor.getColumnIndexOrThrow(Images.Media.DATE_MODIFIED);
+        int orientationIdx = isImage ? cursor.getColumnIndexOrThrow(Images.Media.ORIENTATION)
+                                     : cursor.getColumnIndex(MediaStore.MediaColumns.ORIENTATION);
+        int widthIdx       = cursor.getColumnIndexOrThrow(Images.Media.WIDTH);
+        int heightIdx      = cursor.getColumnIndexOrThrow(Images.Media.HEIGHT);
+        int sizeIdx        = cursor.getColumnIndexOrThrow(Images.Media.SIZE);
+        int durationIdx    = !isImage ? cursor.getColumnIndexOrThrow(Video.Media.DURATION) : -1;
+
+        do {
+          long   rowId       = cursor.getLong(idIdx);
+          Uri    uri         = ContentUris.withAppendedId(contentUri, rowId);
+          String mimetype    = cursor.getString(mimeIdx);
+          long   date        = cursor.getLong(dateIdx);
+          int    orientation = orientationIdx != -1 ? cursor.getInt(orientationIdx) : 0;
+          boolean swapped    = orientation == 90 || orientation == 270;
+          int    width       = cursor.getInt(swapped ? heightIdx : widthIdx);
+          int    height      = cursor.getInt(swapped ? widthIdx : heightIdx);
+          long   size        = cursor.getLong(sizeIdx);
+          long   duration    = durationIdx != -1 ? cursor.getInt(durationIdx) : 0;
+
+          media.add(fixMimeType(context, new Media(uri, mimetype, date, width, height, size, duration, false, false, bucketId, null, TransformProperties.forSentMediaQuality(sentMediaQualityCode), null)));
+        } while (cursor.moveToNext() && media.size() < MAX_MEDIA_ITEMS);
       }
     }
 

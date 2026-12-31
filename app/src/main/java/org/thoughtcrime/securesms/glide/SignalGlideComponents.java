@@ -96,8 +96,6 @@ public class SignalGlideComponents implements RegisterGlideComponents {
     registry.prepend(InputStream.class, new EncryptedCacheEncoder(secret, glide.getArrayPool()));
 
     registry.prepend(File.class, Bitmap.class, new EncryptedCacheDecoder<>(secret, new StreamBitmapDecoder(context, glide, registry)));
-    registry.prepend(File.class, Bitmap.class, new EncryptedCacheStreamFactoryDecoder<>(secret, webpSanStreamFactoryDecoder));
-    registry.prepend(File.class, Bitmap.class, new EncryptedCacheStreamFactoryDecoder<>(secret, oversizedImageStreamFactoryDecoder));
 
     StreamGifDecoder        streamGifDecoder        = new StreamGifDecoder(registry.getImageHeaderParsers(), new ByteBufferGifDecoder(context, registry.getImageHeaderParsers(), glide.getBitmapPool(), glide.getArrayPool()), glide.getArrayPool());
     StreamFactoryGifDecoder streamFactoryGifDecoder = new StreamFactoryGifDecoder(streamGifDecoder);

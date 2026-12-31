@@ -55,7 +55,7 @@ public class EncryptedBitmapResourceEncoder extends EncryptedCoder implements Re
     if (format != null) {
       return format;
     } else if (bitmap.hasAlpha()) {
-      return Bitmap.CompressFormat.PNG;
+      return android.os.Build.VERSION.SDK_INT >= 30 ? Bitmap.CompressFormat.WEBP_LOSSY : Bitmap.CompressFormat.PNG;
     } else {
       return Bitmap.CompressFormat.JPEG;
     }

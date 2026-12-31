@@ -58,7 +58,8 @@ import java.util.Objects;
  * how an avatar is chosen or drawn must be made to both. Deliberate differences are listed in its documentation.
  */
 public final class AvatarImageView extends AppCompatImageView {
-  private static final int SIZE_LARGE = 1;
+  private static final int        SIZE_LARGE  = 1;
+  private static final CircleCrop CIRCLE_CROP = new CircleCrop();
 
   @SuppressWarnings("unused")
   private static final String TAG = Log.tag(AvatarImageView.class);
@@ -215,14 +216,12 @@ public final class AvatarImageView extends AppCompatImageView {
         }
 
         if (photo.contactPhoto != null && hasAvatar && !shouldBlur) {
-          List<Transformation<Bitmap>> transforms = Collections.singletonList(new CircleCrop());
-
           RequestBuilder<Drawable> request = requestManager.load(photo.contactPhoto)
                                                            .fallback(fallback)
                                                            .error(fallback)
                                                            .diskCacheStrategy(DiskCacheStrategy.ALL)
                                                            .downsample(DownsampleStrategy.CENTER_INSIDE)
-                                                           .transform(new MultiTransformation<>(transforms))
+                                                           .transform(CIRCLE_CROP)
                                                            .addListener(redownloadRequestListener);
 
           if (wasUnblurred) {

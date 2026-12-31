@@ -549,9 +549,22 @@ public class MediaUtil {
     }
 
     MediaMetadataRetriever mediaMetadataRetriever = new MediaMetadataRetriever();
-
-    MediaMetadataRetrieverUtil.setDataSource(mediaMetadataRetriever, dataSource);
-    return mediaMetadataRetriever.getFrameAtTime(timeUs);
+    try {
+      MediaMetadataRetrieverUtil.setDataSource(mediaMetadataRetriever, dataSource);
+      if (Build.VERSION.SDK_INT >= 27) {
+        return mediaMetadataRetriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512);
+      }
+      return mediaMetadataRetriever.getFrameAtTime(timeUs);
+    } finally {
+      try {
+        mediaMetadataRetriever.release();
+      } catch (IOException | RuntimeException ignored) {
+      }
+      try {
+        dataSource.close();
+      } catch (IOException ignored) {
+      }
+    }
   }
 
   public static boolean isInstantVideoSupported(Slide slide) {
