@@ -18,9 +18,11 @@ import org.thoughtcrime.securesms.glass.GlassBackdropLayout
 class RecyclerViewColorizer(private val recyclerView: RecyclerView) {
 
   private var chatColors: ChatColors? = null
+  private var cachedGradient: android.graphics.drawable.Drawable? = null
 
   fun setChatColors(chatColors: ChatColors) {
     this.chatColors = chatColors
+    this.cachedGradient = if (chatColors.isGradient()) chatColors.chatBubbleMask else null
     recyclerView.invalidateItemDecorations()
   }
 
@@ -35,7 +37,7 @@ class RecyclerViewColorizer(private val recyclerView: RecyclerView) {
       super.onDraw(c, parent, state)
 
       val colors = chatColors ?: return
-      val gradient = if (colors.isGradient()) colors.chatBubbleMask else null
+      val gradient = cachedGradient
 
       if (gradient != null) {
         val spaceBelow = (parent.parent as? GlassBackdropLayout)?.spaceBelow ?: 0
@@ -49,7 +51,17 @@ class RecyclerViewColorizer(private val recyclerView: RecyclerView) {
         val holder = parent.getChildViewHolder(child)
         if (holder is Colorizable) {
           // A new message fades in, and its bubble with it.
-          val layer = if (child.alpha < 1f) c.saveLayerAlpha(null, (child.alpha * 255).toInt()) else null
+          val layer = if (child.alpha < 1f) {
+            c.saveLayerAlpha(
+              child.left.toFloat(),
+              child.top.toFloat(),
+              child.right.toFloat(),
+              child.bottom.toFloat(),
+              (child.alpha * 255).toInt()
+            )
+          } else {
+            null
+          }
           holder.getColorizerProjections(parent).use { list ->
             list.forEach { projection ->
               if (gradient != null) {

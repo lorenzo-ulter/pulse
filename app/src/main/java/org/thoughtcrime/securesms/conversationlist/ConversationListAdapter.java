@@ -223,10 +223,28 @@ class ConversationListAdapter extends ListAdapter<Conversation, RecyclerView.Vie
   }
 
   void setTypingThreads(@NonNull Set<Long> typingThreadSet) {
+    if (this.typingSet.equals(typingThreadSet)) {
+      return;
+    }
+
+    Set<Long> changed = new HashSet<>(this.typingSet);
+    for (Long id : typingThreadSet) {
+      if (!changed.remove(id)) {
+        changed.add(id);
+      }
+    }
+
     this.typingSet.clear();
     this.typingSet.addAll(typingThreadSet);
 
-    notifyItemRangeChanged(0, getItemCount(), Payload.TYPING_INDICATOR);
+    List<Conversation> current = getCurrentList();
+    int size = current.size();
+    for (int i = 0; i < size; i++) {
+      Conversation item = current.get(i);
+      if (item != null && item.getType() == Conversation.Type.THREAD && changed.contains(item.getThreadRecord().getThreadId())) {
+        notifyItemChanged(i, Payload.TYPING_INDICATOR);
+      }
+    }
   }
 
   void setSelectedConversations(@NonNull ConversationSet conversations) {

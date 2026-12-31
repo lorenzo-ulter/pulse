@@ -433,6 +433,8 @@ public class ConversationListFragment extends MainFragment implements Conversati
 
     list.setLayoutManager(new LinearLayoutManager(requireActivity()));
     list.setItemAnimator(itemAnimator);
+    list.setHasFixedSize(true);
+    list.setItemViewCacheSize(8);
     list.addItemDecoration(archiveDecoration);
     CachedInflater.from(list.getContext()).cacheUntilLimit(R.layout.conversation_list_item_view, list, 10);
 

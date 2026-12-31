@@ -108,13 +108,14 @@ public class ComposeText extends EmojiEditText {
       super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
 
-    if (getLayout() != null && !TextUtils.isEmpty(hint)) {
-      setHintWithChecks(ellipsizeToWidth(hint));
-      try {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-      } catch (IndexOutOfBoundsException e) {
-        Log.w(TAG, "IndexOutOfBoundsException during hint onMeasure, retrying", e);
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    if (getLayout() != null && TextUtils.isEmpty(getText()) && !TextUtils.isEmpty(hint)) {
+      if (setHintWithChecks(ellipsizeToWidth(hint))) {
+        try {
+          super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        } catch (IndexOutOfBoundsException e) {
+          Log.w(TAG, "IndexOutOfBoundsException during hint onMeasure, retrying", e);
+          super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
       }
     }
   }
@@ -398,12 +399,13 @@ public class ComposeText extends EmojiEditText {
     });
   }
 
-  private void setHintWithChecks(@Nullable CharSequence newHint) {
+  private boolean setHintWithChecks(@Nullable CharSequence newHint) {
     if (getLayout() == null || Objects.equals(getHint(), newHint)) {
-      return;
+      return false;
     }
 
     setHint(newHint);
+    return true;
   }
 
   private boolean changeSelectionForPartialMentions(@NonNull Spanned spanned, int selectionStart, int selectionEnd) {
@@ -432,18 +434,23 @@ public class ComposeText extends EmojiEditText {
   }
 
   private void doAfterCursorChange(@NonNull Editable text) {
-    if (canFilter(text)) {
-      performFiltering(text);
+    int end = getSelectionEnd();
+    if (end < 0) {
+      clearInlineQuery();
+      return;
+    }
+
+    QueryStart queryStart = findQueryStart(text, end);
+    if (queryStart.index != -1 && ((end - queryStart.index) <= MAX_QUERY_LENGTH)) {
+      performFiltering(text, queryStart, end);
     } else {
       clearInlineQuery();
     }
   }
 
-  private void performFiltering(@NonNull Editable text) {
-    int        end        = getSelectionEnd();
-    QueryStart queryStart = findQueryStart(text, end);
-    int        start      = queryStart.index;
-    String     query      = text.subSequence(start, end).toString();
+  private void performFiltering(@NonNull Editable text, @NonNull QueryStart queryStart, int end) {
+    int    start = queryStart.index;
+    String query = text.subSequence(start, end).toString();
 
     if (inlineQueryChangedListener != null) {
       if (queryStart.isMentionQuery) {

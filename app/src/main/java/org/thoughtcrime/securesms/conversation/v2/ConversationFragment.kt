@@ -2762,7 +2762,9 @@ class ConversationFragment :
 
     val glass = binding.conversationItemRecyclerFrame
     layoutManager = ConversationLayoutManager(requireContext()) { glass.spaceBelow }
+    layoutManager.initialPrefetchItemCount = 6
     binding.conversationItemRecycler.setHasFixedSize(false)
+    binding.conversationItemRecycler.setItemViewCacheSize(12)
     binding.conversationItemRecycler.layoutManager = layoutManager
     scrollListener = ScrollListener()
     binding.conversationItemRecycler.addOnScrollListener(scrollListener!!)
@@ -5662,11 +5664,9 @@ class ConversationFragment :
 
     override fun afterTextChanged(s: Editable) {
       if (composeText.textTrimmed.isEmpty() || beforeLength == 0) {
-        composeText.postDelayed({
-          if (lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) {
-            updateToggleButtonState()
-          }
-        }, 50)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+          updateToggleButtonState()
+        }
       }
 
       if (!inputPanel.inEditMessageMode()) {
